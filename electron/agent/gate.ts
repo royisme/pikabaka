@@ -75,6 +75,7 @@ export class Gate {
   private inFlight: { ref: Queued; controller: AbortController } | null = null;
   private pending: Queued | null = null;
   private lastShownAt: number | null = null;
+  private shownBefore: number | null = null;
   private failures = 0;
   private unavailable: string | null = null;
   private readonly decisions: GateDecision[] = [];
@@ -102,6 +103,11 @@ export class Gate {
     } catch {
       // The gate must never disturb the transcript.
     }
+  }
+
+  /** The card for the decision shown at `shownAt` never reached the screen: its cooldown is not owed. */
+  cardFailed(shownAt: number): void {
+    if (this.lastShownAt === shownAt) this.lastShownAt = this.shownBefore;
   }
 
   /** The meeting stopped: drop what waits and let a request in flight finish as stale. */
@@ -203,8 +209,9 @@ export class Gate {
       return;
     }
     if (settings.mode === 'on') {
-      this.lastShownAt = now;
+      this.shownBefore = this.lastShownAt;
       const decision = this.record(ref, settings, 'shown', details);
+      this.lastShownAt = decision.time;
       for (const listener of this.listeners) {
         try { listener(decision); } catch { /* a listener must not stop the gate */ }
       }

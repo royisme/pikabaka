@@ -8,7 +8,7 @@ import { VectorStore } from '../rag/VectorStore';
 import { MeetingAgent } from './MeetingAgent';
 import { resolveAgentModel, createGateClassify } from './models';
 import { Gate, type GateClassify, type GateDecision } from './gate';
-import { runAssist, type AssistCard } from './assist';
+import { runAssist, type AssistCard, type AssistResult } from './assist';
 import { randomUUID } from 'node:crypto';
 import { ApprovalBroker } from './approval';
 import { appendCardOutcome, appendGateDecision, type CardOutcome } from './gateLog';
@@ -111,20 +111,20 @@ export async function draftCard(decision: GateDecision): Promise<AssistCard | un
   if (!decision.kind || state.getCurrentMeetingId() !== decision.meetingId) return undefined;
   const started = Date.now();
   const signal = AbortSignal.timeout(15_000);
-  const record = (outcome: CardOutcome['outcome']) => {
+  const record = (outcome: CardOutcome['outcome'], result?: AssistResult) => {
     try {
-      appendCardOutcome(app.getPath('userData'), { card: true, time: Date.now(), meetingId: decision.meetingId, segmentId: decision.segmentId, outcome, cardLatencyMs: Date.now() - started });
+      appendCardOutcome(app.getPath('userData'), { card: true, time: Date.now(), meetingId: decision.meetingId, segmentId: decision.segmentId, outcome, cardLatencyMs: Date.now() - started, stop: result?.stop, tokens: result?.tokens });
     } catch { /* a full disk must not stop the card */ }
   };
   try {
-    const resolved = await resolveAgentModel(cm);
+    const resolved = await resolveAgentModel(cm, true);
     if (!resolved.ok) { record('error:no_model'); return undefined; }
     const lines = DatabaseManager.getInstance().getRecentSegments(decision.meetingId, Date.now() - 3 * 60_000).slice(-6)
       .map(segment => ({ speaker: segment.speaker === 'user' ? 'You' as const : 'Them' as const, text: segment.text }));
-    const text = await runAssist(resolved.model, { kind: decision.kind, lines, language: cm.getAiResponseLanguage(), spokenLanguageKey: cm.getSttLanguageUser(), style: cm.getAnswerStyle(), scenario: getScenario() }, signal);
-    if (!text || state.getCurrentMeetingId() !== decision.meetingId) { record(signal.aborted ? 'timeout' : 'skip'); return undefined; }
-    record('drafted');
-    return { id: randomUUID(), meetingId: decision.meetingId, segmentId: decision.segmentId, kind: decision.kind, text, time: Date.now() };
+    const result = await runAssist(resolved.model, { kind: decision.kind, lines, language: cm.getAiResponseLanguage(), spokenLanguageKey: cm.getSttLanguageUser(), style: cm.getAnswerStyle(), scenario: getScenario() }, signal);
+    if (!result.text || state.getCurrentMeetingId() !== decision.meetingId) { record(signal.aborted ? 'timeout' : `skip:${result.skip ?? 'meeting_ended'}`, result); return undefined; }
+    record('drafted', result);
+    return { id: randomUUID(), meetingId: decision.meetingId, segmentId: decision.segmentId, kind: decision.kind, text: result.text, time: Date.now() };
   } catch (error) {
     record(signal.aborted ? 'timeout' : `error:${classifyTranslationError(error)}`);
     reportAgentError(error, decision.meetingId);
