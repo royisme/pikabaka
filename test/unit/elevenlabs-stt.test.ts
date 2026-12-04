@@ -48,6 +48,9 @@ t.test('the ElevenLabs connection asks for automatic commits, so lines become fi
     stt.stop();
     t.equal(urls.length, 1);
     t.match(urls[0], 'commit_strategy=vad');
+    t.match(urls[0], 'audio_format=pcm_16000');
+    // The sample rate belongs to each chunk, not to the URL.
+    t.notMatch(urls[0], /[?&]sample_rate=/);
     t.match(urls[0], 'vad_silence_threshold_secs=0.8');
 });
 
@@ -87,7 +90,9 @@ t.test('a silent chunk after a pause is sent as the time that really passed, cap
     ws.emit('message', JSON.stringify({ message_type: 'session_started', config: {} }));
 
     const sentAudio = (index: number): Int16Array => {
-        const { audio_base_64 } = JSON.parse(ws.sent[index]) as { audio_base_64: string };
+        const { audio_base_64, commit, sample_rate } = JSON.parse(ws.sent[index]) as { audio_base_64: string; commit: boolean; sample_rate: number };
+        t.equal(commit, false);
+        t.equal(sample_rate, 16000);
         const bytes = Buffer.from(audio_base_64, 'base64');
         return new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
     };
