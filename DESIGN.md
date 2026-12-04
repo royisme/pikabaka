@@ -55,7 +55,7 @@ Fills that carry text get a pair: pale fill with dark text in dark, deep fill wi
 
 ## Type
 
-Four sizes, one family (the sans of `src/index.css`; mono only for code).
+Four sizes, one family: the macOS system font (`--font-system` in `src/index.css`). No font is bundled or downloaded, and there is no display face; mono is for code only.
 
 | Size | Use |
 | --- | --- |

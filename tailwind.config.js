@@ -1,3 +1,6 @@
+// No bundled or web fonts: the app uses the macOS system font.
+const systemFont = ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"PingFang SC"', '"Segoe UI"', 'sans-serif'];
+
 module.exports = {
   content: ["./src/**/*.{js,jsx,ts,tsx}", "./premium/src/**/*.{js,jsx,ts,tsx}"],
   theme: {
@@ -80,11 +83,12 @@ module.exports = {
         pageshift: 'var(--motion-pageshift)',
       },
       fontFamily: {
-        sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "Helvetica", "Arial", "sans-serif"],
-        display: ["Space Grotesk", "Inter", "-apple-system", "sans-serif"],
-        mono: ["JetBrains Mono", "SFMono-Regular", "SF Mono", "Menlo", "Monaco", "Consolas", "Liberation Mono", "monospace"],
-        celeb: ["CelebMF", "sans-serif"],
-        "celeb-light": ["CelebMFLight", "sans-serif"]
+        sans: systemFont,
+        display: systemFont,
+        mono: ['ui-monospace', '"SF Mono"', 'Menlo', 'Consolas', 'monospace'],
+        // Legacy names still used by components; they resolve to the system font.
+        celeb: systemFont,
+        'celeb-light': systemFont
       },
       spacing: {
         '3.5': '0.9rem',

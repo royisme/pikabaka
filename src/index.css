@@ -1,29 +1,12 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
-
 /* Tailwind 4 imports the framework in CSS; @config keeps the existing JS theme file authoritative. */
 @import "tailwindcss";
 @config "../tailwind.config.js";
 
-@font-face {
-  font-family: 'CelebMF';
-  src: url('./font/Masterfont - Celeb MF Medium.otf') format('opentype');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'CelebMFLight';
-  src: url('./font/Masterfont - Celeb MF Light.otf') format('opentype');
-  font-weight: 300;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
-  --font-system: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
-  --font-display: "Space Grotesk", "Inter", -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  /* No bundled or web fonts: the app uses the macOS system font; mono is for code only. */
+  --font-system: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+  --font-display: var(--font-system);
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* Brand colours (the Pika identity board). Components never use these directly: the semantic
      tokens below and in the light block refer to them, and each pairing was checked for contrast.
@@ -325,7 +308,6 @@ h4,
 h5,
 h6 {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
 }
 
 label,
@@ -341,13 +323,7 @@ code,
 pre,
 kbd,
 samp,
-input,
-textarea,
-[data-mono],
-.timestamp,
-.time,
-.metric,
-.numeric {
+[data-mono] {
   font-family: var(--font-mono);
 }
 
