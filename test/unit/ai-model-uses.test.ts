@@ -44,6 +44,10 @@ t.test('summaries and agent inherit the exact quick-answers row, not a prefix gu
     });
     t.match(own.resolveModelUse('summary'), { connection: { id: 'gemini' }, model: 'summary-example' });
     t.match(own.resolveModelUse('agent'), { connection: { id: 'local-example' }, model: 'agent-example' });
+    // A card runs on the agent's row until it has its own, and on quick answers when the agent has none.
+    t.same(manager.resolveModelUse('card'), chat);
+    t.match(own.resolveModelUse('card'), { connection: { id: 'local-example' }, model: 'agent-example' });
+    t.match(credentials({ ...own.getAllCredentials(), cardConnectionId: 'gemini', cardModel: 'card-example' }).resolveModelUse('card'), { connection: { id: 'gemini' }, model: 'card-example' });
     t.same(credentials({ ...manager.getAllCredentials(), summaryConnectionId: 'gemini' }).resolveModelUse('summary'), notChosen);
     t.same(credentials({ ...manager.getAllCredentials(), agentConnectionId: 'gemini' }).resolveModelUse('agent'), notChosen);
     t.end();

@@ -117,11 +117,11 @@ export async function draftCard(decision: GateDecision): Promise<AssistCard | un
     } catch { /* a full disk must not stop the card */ }
   };
   try {
-    const resolved = await resolveAgentModel(cm, true);
+    const resolved = await resolveAgentModel(cm, 'card', true);
     if (!resolved.ok) { record('error:no_model'); return undefined; }
     const lines = DatabaseManager.getInstance().getRecentSegments(decision.meetingId, Date.now() - 3 * 60_000).slice(-6)
       .map(segment => ({ speaker: segment.speaker === 'user' ? 'You' as const : 'Them' as const, text: segment.text }));
-    const plainModel = async () => { const plain = await resolveAgentModel(cm, false); return plain.ok ? plain.model : undefined; };
+    const plainModel = async () => { const plain = await resolveAgentModel(cm, 'card'); return plain.ok ? plain.model : undefined; };
     const result = await runAssistWithFallback(resolved.model, plainModel, { kind: decision.kind, lines, language: cm.getAiResponseLanguage(), spokenLanguageKey: cm.getSttLanguageUser(), style: cm.getAnswerStyle(), scenario: getScenario() }, signal);
     if (!result.text || state.getCurrentMeetingId() !== decision.meetingId) { record(signal.aborted ? 'timeout' : `skip:${result.skip ?? 'meeting_ended'}`, result); return undefined; }
     record('drafted', result);

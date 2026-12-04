@@ -49,6 +49,9 @@ export interface StoredCredentials extends InterpretingCredentials {
     agentModel?: string;
     /** Whether that model reads images (unknown for a model Pika has not been told about). */
     agentModelImages?: boolean;
+    /** The model that writes proactive cards, chosen apart from the agent so a card can be fast; empty inherits the agent's. */
+    cardConnectionId?: string;
+    cardModel?: string;
     // STT Provider settings
     sttProvider?: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini';
     groqSttApiKey?: string;
@@ -614,26 +617,18 @@ export class CredentialsManager {
         const before = this.credentials.openaiCompatibleProviders.length;
         this.credentials.openaiCompatibleProviders = this.credentials.openaiCompatibleProviders.filter(p => p.id !== id);
         if (this.credentials.agentConnectionId === id) this.credentials.agentConnectionId = undefined;
+        if (this.credentials.cardConnectionId === id) this.credentials.cardConnectionId = undefined;
         this.saveCredentials();
         return this.credentials.openaiCompatibleProviders.length !== before;
     }
 
-    public getModelUse(job: 'chat' | 'summary'): { connectionId: string; model: string } {
-        return job === 'chat'
-            ? { connectionId: this.credentials.chatConnectionId || '', model: this.credentials.chatModel || '' }
-            : { connectionId: this.credentials.summaryConnectionId || '', model: this.credentials.summaryModel || '' };
+    public getModelUse(job: 'chat' | 'summary' | 'card'): { connectionId: string; model: string } {
+        return { connectionId: this.credentials[`${job}ConnectionId`] || '', model: this.credentials[`${job}Model`] || '' };
     }
 
-    public setModelUse(job: 'chat' | 'summary', use: { connectionId: string; model: string }): void {
-        const connectionId = use.connectionId.trim() || undefined;
-        const model = use.model.trim() || undefined;
-        if (job === 'chat') {
-            this.credentials.chatConnectionId = connectionId;
-            this.credentials.chatModel = model;
-        } else {
-            this.credentials.summaryConnectionId = connectionId;
-            this.credentials.summaryModel = model;
-        }
+    public setModelUse(job: 'chat' | 'summary' | 'card', use: { connectionId: string; model: string }): void {
+        this.credentials[`${job}ConnectionId`] = use.connectionId.trim() || undefined;
+        this.credentials[`${job}Model`] = use.model.trim() || undefined;
         this.saveCredentials();
     }
 
@@ -658,9 +653,10 @@ export class CredentialsManager {
         this.saveCredentials();
     }
 
-    /** Summaries and the agent inherit quick answers only when their own connection is empty. */
-    public resolveModelUse(job: 'chat' | 'summary' | 'agent'): { connection: Connection; model: string } | { error: string } {
+    /** Summaries and the agent inherit quick answers only when their own connection is empty; cards inherit the agent first. */
+    public resolveModelUse(job: 'chat' | 'summary' | 'agent' | 'card'): { connection: Connection; model: string } | { error: string } {
         let use = job === 'agent' ? this.getAgentUse() : this.getModelUse(job);
+        if (!use.connectionId && job === 'card') use = this.getAgentUse();
         if (!use.connectionId && job !== 'chat') use = this.getModelUse('chat');
         if (!use.connectionId || !use.model) return { error: 'Choose the quick answers model in Settings, Models & Agent' };
         const connection = this.resolveConnection(use.connectionId);
