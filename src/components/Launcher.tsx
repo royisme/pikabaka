@@ -210,7 +210,9 @@ const Launcher: React.FC<LauncherProps> = ({
                             </section>
                             <main className="custom-scrollbar flex-1 overflow-y-auto bg-bg-primary">
                                 <section className="px-8 pb-8">
-                                    <MeetingHistorySection meetings={meetings} query={query} filter={filter} onOpenMeeting={handleOpenMeeting} onExportMeeting={handleExportMeeting} onDeleteMeeting={handleDeleteMeeting} onStartMeeting={onStartMeeting} activeMenuId={activeMenuId} onMenuToggle={handleMenuToggle} menuEntered={menuEntered} onMenuEnteredChange={setMenuEntered} />
+                                    <div className="mx-auto max-w-4xl">
+                                        <MeetingHistorySection meetings={meetings} query={query} filter={filter} onOpenMeeting={handleOpenMeeting} onExportMeeting={handleExportMeeting} onDeleteMeeting={handleDeleteMeeting} onStartMeeting={onStartMeeting} activeMenuId={activeMenuId} onMenuToggle={handleMenuToggle} menuEntered={menuEntered} onMenuEnteredChange={setMenuEntered} />
+                                    </div>
                                 </section>
                             </main>
                         </motion.div>

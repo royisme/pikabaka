@@ -130,7 +130,7 @@ const MeetingHistorySection: React.FC<MeetingHistorySectionProps> = ({
     const hasNoResults = !isInitialEmpty && filteredMeetings.length === 0;
 
     return (
-        <div className="space-y-3">
+        <div className="-mx-2 space-y-3">
             {isInitialEmpty ? (
                 <EmptyState type="empty" onStartMeeting={onStartMeeting} />
             ) : hasNoResults ? (

@@ -84,7 +84,7 @@ const MeetingBucket: React.FC<MeetingBucketProps> = ({
             <button
                 type="button"
                 onClick={() => setIsExpanded((value) => !value)}
-                className="flex w-full items-center gap-2 py-1.5 text-left text-xs font-semibold text-text-tertiary hover:text-text-secondary"
+                className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-xs font-semibold text-text-tertiary hover:text-text-secondary"
                 aria-expanded={isExpanded}
             >
                 <span>{label}</span>
