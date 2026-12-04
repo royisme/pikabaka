@@ -351,7 +351,7 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                                     {/* Sessions Section */}
                                                     {sessionResults.length > 0 && (
                                                         <div className="px-3 py-1 mt-1">
-                                                            <div className="text-[10px] font-semibold text-text-tertiary uppercase tracking-wider mb-1">
+                                                            <div className="text-[11px] font-semibold text-text-tertiary uppercase tracking-wider mb-1">
                                                                 Sessions
                                                             </div>
 

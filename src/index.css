@@ -5,7 +5,6 @@
 :root {
   /* No bundled or web fonts: the app uses the macOS system font; mono is for code only. */
   --font-system: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
-  --font-display: var(--font-system);
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* Brand colours (the Pika identity board). Components never use these directly: the semantic
@@ -283,7 +282,7 @@ body,
   background: var(--surface) !important;
   color: var(--text-primary);
   font-family: var(--font-system);
-  font-feature-settings: "tnum" 1, "ss01" 1;
+  font-feature-settings: "tnum" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -307,13 +306,13 @@ h3,
 h4,
 h5,
 h6 {
-  font-family: var(--font-display);
+  font-family: var(--font-system);
 }
 
 label,
 [data-ui-label],
 .text-label {
-  font-family: var(--font-display);
+  font-family: var(--font-system);
   font-size: 0.6875rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;

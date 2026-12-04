@@ -133,7 +133,7 @@ const UpdateModal: React.FC<UpdateModalProps> = ({
                                                         <ul className="space-y-2">
                                                             {section.items.map((item, i) => (
                                                                 <li key={i} className="text-[13px] text-white/70 leading-[1.5] flex items-start gap-3 pl-1">
-                                                                    <span className="text-white/30 mt-[6px] text-[10px] transform scale-75 flex-shrink-0">
+                                                                    <span className="text-white/30 mt-[6px] text-[11px] transform scale-75 flex-shrink-0">
                                                                         —
                                                                     </span>
                                                                     <span>{item}</span>
