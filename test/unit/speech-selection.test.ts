@@ -46,16 +46,18 @@ async function settings(credentials: Record<string, unknown>, api = {}) {
         [path.resolve('src/utils/platformUtils.ts')]: { isMac: true, isWindows: false },
     }) as typeof import('../../src/components/SettingsWindow');
     const draw = () => { index = 0; return Overlay({ initialSection: 'audio' }); };
-    const speech = () => elements(draw()).find(element => element.type === 'div' && React.Children.toArray(element.props.children).some(child => React.isValidElement<{ children: string }>(child) && child.type === 'h3' && child.props.children === 'Speech recognition'))!;
+    const speech = () => elements(draw()).find(element => element.props.title === 'Speech recognition')!;
     draw(); mounted = true;
     const cleanups = effects.map(effect => effect());
     await new Promise(resolve => setImmediate(resolve));
-    const picker = () => elements(speech()).find(element => typeof element.type === 'function' && element.type.name === 'ProviderSelect');
+    const picker = () => elements(speech()).find(element => element.type === 'select' && element.props['aria-label'] === 'Speech Provider');
+    // The services offered, without the disabled line that names a saved choice that has no key.
+    const options = () => elements(picker()!).filter(element => element.type === 'option' && !element.props.disabled).map(element => element.props.value);
     const button = (label: string) => elements(speech()).find(element => element.type === 'button' && element.props.children === label)!;
     return {
-        draw, speech, picker, button,
+        draw, speech, picker, options, button,
         html: () => renderToStaticMarkup(speech()),
-        select: (id: string) => (picker()!.props.onChange as (id: string) => void)(id),
+        select: (id: string) => (picker()!.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: id } }),
         close: () => { cleanups.forEach(cleanup => cleanup?.()); client.clear(); },
     };
 }
@@ -63,10 +65,10 @@ async function settings(credentials: Record<string, unknown>, api = {}) {
 t.test('Audio lists only configured speech services and never selects a replacement for a stale saved choice', async t => {
     const host = await settings({ sttProvider: 'deepgram', hasSonioxKey: true, hasAzureKey: true });
     t.teardown(host.close);
-    t.same((host.picker()!.props.options as Array<{ id: string }>).map(option => option.id), ['azure', 'soniox']);
+    t.same(host.options(), ['azure', 'soniox']);
     t.equal(host.picker()!.props.value, 'deepgram', 'the saved choice is not reassigned');
     t.match(host.html(), 'Deepgram: not configured');
-    t.match(host.html(), '✕');
+    t.match(host.html(), 'Not set up');
     t.equal(host.button('Save speech settings').props.disabled, true, 'a stale choice cannot be saved as working');
     t.notOk(elements(host.speech()).some(element => 'apiKey' in element.props), 'no model Fetch for the missing service');
     const link = host.button('Connections');
@@ -90,7 +92,7 @@ t.test('removing a selected key refreshes Audio into not configured without chan
     t.teardown(host.close);
     t.notMatch(host.html(), 'not configured');
     credentials.hasSonioxKey = false;
-    t.same((host.picker()!.props.options as Array<{ id: string }>).map(option => option.id), ['deepgram']);
+    t.same(host.options(), ['deepgram']);
     t.match(host.html(), 'Soniox: not configured');
     t.equal(host.picker()!.props.value, 'soniox');
     t.equal(host.button('Save speech settings').props.disabled, true);
@@ -116,4 +118,26 @@ t.test('choosing a configured service saves that service, its model and language
     t.same(calls, ['service:deepgram', 'model:deepgram:invented-model', 'them:english-us', 'user:english-us']);
     t.match(host.html(), 'Saved: deepgram');
     t.notMatch(host.html(), 'Google Cloud is not configured');
+});
+
+// A native select shows its first option when its value is not among them, so a held value that the list
+// lacks must get an option of its own. Checked on every select of the pane.
+const heldValues = (host: Awaited<ReturnType<typeof settings>>) => elements(host.draw()).filter(element => element.type === 'select').map(select => {
+    const options = elements(select).filter(element => element.type === 'option').map(element => element.props.value);
+    return { label: select.props['aria-label'], value: select.props.value, options };
+});
+
+t.test('no Audio select displays an option the app does not hold', async t => {
+    const languages = { 'english-us': { label: 'English (US)', group: 'English' }, 'english-uk': { label: 'English (UK)', group: 'English' } };
+    for (const [name, credentials] of [['auto on a service with auto', { sttProvider: 'deepgram', hasDeepgramKey: true }], ['auto on a service without auto', { sttProvider: 'azure', hasAzureKey: true }]] as const) {
+        const host = await settings(credentials, { getRecognitionLanguages: async () => languages, getSttLanguage: async () => 'auto' });
+        t.teardown(host.close);
+        const selects = heldValues(host);
+        t.ok(selects.length > 0, name);
+        for (const select of selects) t.ok(select.options.includes(select.value), `${name}: ${select.label} holds ${select.value}`);
+        t.notOk(selects.some(select => select.label === 'Accent / Region'), `${name}: no region is shown for auto`);
+    }
+    const unloaded = await settings({ sttProvider: 'deepgram', hasDeepgramKey: true }, { getRecognitionLanguages: async () => ({}), getSttLanguage: async () => 'invented-key' });
+    t.teardown(unloaded.close);
+    for (const select of heldValues(unloaded)) t.ok(select.options.includes(select.value), `unlisted stored key: ${select.label}`);
 });

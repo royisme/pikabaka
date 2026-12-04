@@ -50,7 +50,7 @@ const SttModelPicker: React.FC<SttModelPickerProps> = ({ provider, model, apiKey
                 <button
                     onClick={() => void models.refetch()}
                     disabled={models.isFetching}
-                    className={`${secondaryButton} h-11 shrink-0`}
+                    className={`${secondaryButton} shrink-0`}
                 >
                     Fetch
                 </button>

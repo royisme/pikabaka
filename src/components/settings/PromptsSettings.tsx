@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PromptPart, TaskName } from '../../../electron/llm/prompts';
-import { primaryButton, secondaryButton } from './buttonStyles';
+import { secondaryButton, textareaClass } from './buttonStyles';
+import { StatusWord } from './controls';
 
 const TASK_LABELS: Array<[TaskName, string]> = [
     ['answer', 'Answer'],
@@ -11,8 +12,6 @@ const TASK_LABELS: Array<[TaskName, string]> = [
     ['ask', 'Ask'],
     ['chat', 'Chat and Reply'],
 ];
-
-const fieldClass = 'w-full min-w-0 bg-bg-input border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary transition-colors';
 
 type SaveRequest = { key: 'role' | TaskName; text: string | null };
 
@@ -73,10 +72,10 @@ const PromptsSettings: React.FC = () => {
                         setFailedKey(null);
                         setDrafts((current) => ({ ...current, [key]: event.target.value }));
                     }}
-                    className={`${fieldClass} max-h-64 resize-y`}
+                    className={`${textareaClass} max-h-64`}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={`text-[11px] ${overLimit ? 'text-state-danger' : 'text-text-tertiary'}`}>{value.length} / {maxLength}</span>
+                    <span className={`text-[11px] ${overLimit ? 'text-state-danger' : 'text-text-secondary'}`}>{value.length} / {maxLength}</span>
                     <div className="flex flex-wrap items-center gap-2">
                         <button
                             type="button"
@@ -92,14 +91,14 @@ const PromptsSettings: React.FC = () => {
                             aria-label={`Save ${label}`}
                             onClick={() => request(key, drafts[key] ?? part.text)}
                             disabled={drafts[key] === undefined || activeKey === key || overLimit}
-                            className={primaryButton}
+                            className={secondaryButton}
                         >
                             {activeKey === key ? 'Saving…' : 'Save'}
                         </button>
                     </div>
                 </div>
                 {failedKey === key && save.error ? (
-                    <p role="alert" className="text-[11px] text-state-danger">✕ {(save.error as Error).message}</p>
+                    <p role="alert" className="text-xs text-text-primary break-words"><StatusWord status="Not working" /> {(save.error as Error).message}</p>
                 ) : null}
             </div>
         );
@@ -120,14 +119,14 @@ const PromptsSettings: React.FC = () => {
                 <p className="text-xs text-text-secondary">
                     The text Pika sends with every request. Edit it to change how it answers; reset to go back to the built-in text.
                 </p>
-                {error ? <p role="alert" className="text-[11px] text-state-danger">✕ {(error as Error).message}</p> : null}
+                {error ? <p role="alert" className="text-xs text-text-primary break-words"><StatusWord status="Not working" /> {(error as Error).message}</p> : null}
                 {data ? (
                     <>
                         {field('role', 'prompt-role', 'Role', data.role, data.maxLength)}
                         <div className="space-y-2">
                             <p className="text-xs font-medium text-text-primary">Tasks</p>
                             {TASK_LABELS.map(([task, label]) => (
-                                <div key={task} className="min-w-0 space-y-2 border-t border-border-subtle pt-2">
+                                <div key={task} className="min-w-0 space-y-2 border-t border-outline-variant pt-2">
                                     <button
                                         type="button"
                                         aria-expanded={openTask === task}
@@ -143,14 +142,14 @@ const PromptsSettings: React.FC = () => {
                                 </div>
                             ))}
                         </div>
-                        <details className="rounded-lg border border-border-subtle bg-bg-component px-3 py-2">
+                        <details className="rounded-lg border border-outline-variant bg-bg-component px-3 py-2">
                             <summary className="cursor-pointer text-xs font-medium text-text-primary">Fixed rules</summary>
                             <p className="mt-2 text-[11px] text-text-secondary">
                                 These rules always end the prompt. They cannot be edited.
                             </p>
                             <pre className="mt-2 whitespace-pre-wrap break-words text-[11px] text-text-secondary">{data.rules}</pre>
                         </details>
-                        <p className="text-[11px] text-text-tertiary">The proactive-help, summary and detection prompts are fixed.</p>
+                        <p className="text-[11px] text-text-secondary">The proactive-help, summary and detection prompts are fixed.</p>
                     </>
                 ) : (
                     <p className="text-xs text-text-secondary">Loading…</p>

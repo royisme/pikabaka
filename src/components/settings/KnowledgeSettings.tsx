@@ -4,9 +4,10 @@ import NotesSettings from './NotesSettings';
 import ImportedDocuments from './ImportedDocuments';
 import AnswerSourcesSettings from './AnswerSourcesSettings';
 import SearchIndexSettings from './SearchIndexSettings';
-import { primaryButton, secondaryButton } from './buttonStyles';
+import { blockClass, primaryButton, secondaryButton } from './buttonStyles';
+import { SettingsRow, SettingsSection, StatusWord } from './controls';
 
-const card = 'bg-bg-item-surface rounded-xl border border-border-subtle p-5 space-y-3';
+const errorText = (error: unknown) => String(error instanceof Error ? error.message : error);
 
 const KnowledgeSettings: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const [page, setPage] = useState('Sources');
@@ -29,11 +30,8 @@ const KnowledgeSettings: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
     return (
         <div className="space-y-5 pb-10">
-            <div className="space-y-1">
-                <h3 className="text-sm font-bold text-text-primary">Knowledge</h3>
-                <p className="text-xs text-text-secondary">Everything Pika can search for you: the meetings it records, and the materials you add.</p>
-            </div>
-            <div role="group" aria-label="Knowledge pages" className="inline-flex flex-wrap gap-1 rounded-lg border border-border-subtle p-1">
+            <p className="px-1 text-xs text-text-secondary">Everything Pika can search for you: the meetings it records, and the materials you add.</p>
+            <div role="group" aria-label="Knowledge pages" className="inline-flex flex-wrap gap-1 rounded-lg border border-outline-variant p-1">
                 {['Sources', 'Index'].map((label) => (
                     <button
                         key={label}
@@ -48,66 +46,66 @@ const KnowledgeSettings: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </div>
 
             {page === 'Sources' && (
-                <section className="space-y-3" aria-label="Sources">
-                    <div className={card}>
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div className="min-w-0 space-y-1">
-                                <h4 className="text-sm font-semibold text-text-primary">Recorded meetings, automatic</h4>
-                                <p className="text-xs text-text-secondary">Each recorded meeting is queued for indexing when it ends.</p>
-                                <p className="text-[11px] text-text-secondary" aria-live="polite">
-                                    {meetings.error ? `✕ ${String(meetings.error instanceof Error ? meetings.error.message : meetings.error)}` : meetings.data ? `● ${meetings.data.length === 50 ? 'The latest ' : ''}${meetings.data.length} recorded meetings` : '● Loading meeting history…'}
-                                </p>
-                            </div>
+                <section className="space-y-5" aria-label="Sources">
+                    <SettingsSection title="Recorded meetings">
+                        <SettingsRow
+                            label="Recorded meetings, automatic"
+                            description={<>
+                                Each recorded meeting is queued for indexing when it ends.
+                                <span className="block text-[11px]" aria-live="polite">
+                                    {meetings.error ? <><StatusWord status="Not working" /> {errorText(meetings.error)}</> : meetings.data ? `${meetings.data.length === 50 ? 'The latest ' : ''}${meetings.data.length} recorded meetings` : 'Loading meeting history…'}
+                                </span>
+                            </>}
+                        >
                             <button type="button" onClick={onClose} className={secondaryButton}>Open meeting history</button>
-                        </div>
-                        <div className="border-t border-border-subtle pt-3 space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div className="min-w-0 flex-1 space-y-1">
-                                    <h4 className="text-sm font-semibold text-text-primary">Notes</h4>
-                                    <p className="text-[11px] text-text-secondary" aria-live="polite">
-                                        {notes.error ? `✕ ${String(notes.error instanceof Error ? notes.error.message : notes.error)}` : notes.data !== undefined ? `${notes.data ? '● Saved' : '○ Empty'} · ${notes.data.length} characters` : '● Loading notes…'}
-                                    </p>
-                                    {notes.data && (
-                                        <p className="text-xs text-text-primary break-words" aria-live="polite">
-                                            {profileStatus.error ? `✕ ${String(profileStatus.error instanceof Error ? profileStatus.error.message : profileStatus.error)}`
-                                                : profileStatus.isLoading ? '● Loading index status…'
-                                                : notesIndex?.state === 'indexed' ? '✓ Indexed'
-                                                : notesIndex?.state === 'not-indexed' ? '✕ Not indexed'
-                                                : notesIndex?.state === 'needs-reindex' ? '▲ Needs re-index: the active embedding model differs'
-                                                : '○ Unknown: index provenance was not recorded'}
-                                            {notesIndex?.provider && ` · ${notesIndex.provider} · ${notesIndex.dimensions} dimensions`}
-                                            {notesIndex?.state === 'indexed' && notesIndex.indexedAt && <> · <time dateTime={notesIndex.indexedAt}>{new Date(notesIndex.indexedAt).toLocaleString()}</time></>}
-                                            {notesIndex?.error && ` · ${notesIndex.error}`}
-                                        </p>
-                                    )}
-                                </div>
+                        </SettingsRow>
+                    </SettingsSection>
+                    <SettingsSection title="Notes">
+                        <SettingsRow
+                            label="Notes"
+                            description={<>
+                                <span className="block text-[11px]" aria-live="polite">
+                                    {notes.error ? <><StatusWord status="Not working" /> {errorText(notes.error)}</> : notes.data !== undefined ? `${notes.data ? 'Saved' : 'Empty'} · ${notes.data.length} characters` : 'Loading notes…'}
+                                </span>
+                                {notes.data === '' && !editingNotes && <span className="block">Add a note for Pika to search.</span>}
                                 {notes.data && (
-                                    <div className="flex flex-wrap gap-2">
-                                        <button type="button" aria-expanded={editingNotes} onClick={() => setEditingNotes(!editingNotes)} className={secondaryButton}>Edit</button>
-                                        <button
-                                            type="button"
-                                            disabled={removeNotes.isPending}
-                                            onClick={() => {
-                                                if (confirm('Remove your saved notes?')) removeNotes.mutate();
-                                            }}
-                                            className={secondaryButton}
-                                        >
-                                            {removeNotes.isPending ? 'Removing…' : 'Remove'}
-                                        </button>
-                                    </div>
+                                    <span className="block text-text-primary break-words" aria-live="polite">
+                                        {profileStatus.error ? <><StatusWord status="Not working" /> {errorText(profileStatus.error)}</>
+                                            : profileStatus.isLoading ? 'Loading index status…'
+                                            : notesIndex?.state === 'indexed' ? <><StatusWord status="Ready" /> Indexed</>
+                                            : notesIndex?.state === 'not-indexed' ? <><StatusWord status="Not working" /> Not indexed</>
+                                            : notesIndex?.state === 'needs-reindex' ? <span className="text-state-warning-strong">Needs re-index: the active embedding model differs</span>
+                                            : 'Unknown: index provenance was not recorded'}
+                                        {notesIndex?.provider && ` · ${notesIndex.provider} · ${notesIndex.dimensions} dimensions`}
+                                        {notesIndex?.state === 'indexed' && notesIndex.indexedAt && <> · <time dateTime={notesIndex.indexedAt}>{new Date(notesIndex.indexedAt).toLocaleString()}</time></>}
+                                        {notesIndex?.error && ` · ${notesIndex.error}`}
+                                    </span>
                                 )}
-                            </div>
-                            {notes.data === '' && !editingNotes && (
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <p className="text-xs text-text-secondary">Add a note for Pika to search.</p>
-                                    <button type="button" onClick={() => setEditingNotes(true)} className={primaryButton}>Write a note</button>
-                                </div>
+                            </>}
+                        >
+                            {notes.data && (
+                                <>
+                                    <button type="button" aria-expanded={editingNotes} onClick={() => setEditingNotes(!editingNotes)} className={secondaryButton}>Edit</button>
+                                    <button
+                                        type="button"
+                                        disabled={removeNotes.isPending}
+                                        onClick={() => {
+                                            if (confirm('Remove your saved notes?')) removeNotes.mutate();
+                                        }}
+                                        className={secondaryButton}
+                                    >
+                                        {removeNotes.isPending ? 'Removing…' : 'Remove'}
+                                    </button>
+                                </>
                             )}
-                            {removeNotes.error ? <p role="alert" className="text-xs text-text-primary">✕ {String(removeNotes.error instanceof Error ? removeNotes.error.message : removeNotes.error)}</p> : null}
-                            <ImportedDocuments />
-                        </div>
-                    </div>
+                            {notes.data === '' && !editingNotes && (
+                                <button type="button" onClick={() => setEditingNotes(true)} className={primaryButton}>Write a note</button>
+                            )}
+                        </SettingsRow>
+                        {removeNotes.error ? <p role="alert" className={`${blockClass} text-xs text-text-primary`}><StatusWord status="Not working" /> {errorText(removeNotes.error)}</p> : null}
+                    </SettingsSection>
                     {editingNotes && <NotesSettings />}
+                    <ImportedDocuments />
                     <AnswerSourcesSettings />
                 </section>
             )}

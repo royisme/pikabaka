@@ -22,10 +22,10 @@ t.test('Fix misheard words is off by default and shows the saved connection and 
     const off = correctionHost();
     t.teardown(off.unmount);
     t.match(off.html(), /<h3[^>]*>Fix misheard words<\/h3>/);
-    t.match(off.html(), /aria-pressed="false"[^>]*>○ Off</);
+    t.match(off.html(), /role="switch" aria-checked="false" aria-label="Fix misheard words"/);
     const saved = correctionHost({}, { transcriptCorrectionEnabled: true, transcriptCorrectionProvider: 'invented-gateway', transcriptCorrectionModel: 'invented-model' });
     t.teardown(saved.unmount);
-    t.match(saved.html(), /aria-pressed="true"[^>]*>● On</);
+    t.match(saved.html(), /role="switch" aria-checked="true" aria-label="Fix misheard words"/);
     const picker = saved.component('ConnectionModelPicker');
     t.same([picker.props.connectionId, picker.props.model], ['invented-gateway', 'invented-model']);
 });
@@ -34,7 +34,7 @@ t.test('Save sends exactly the three correction fields', async t => {
     const writes: unknown[] = [];
     const host = correctionHost({ setTranscriptCorrectionSettings: async (settings: unknown) => { writes.push(settings); return { success: true }; } });
     t.teardown(host.unmount);
-    host.click('Fix misheard words');
+    host.toggle('Fix misheard words');
     (host.component('ConnectionModelPicker').props.onChange as (next: { connectionId: string; model: string }) => void)({ connectionId: 'invented-other', model: 'invented-model-2' });
     host.click('Save Correction Settings');
     await host.settle();

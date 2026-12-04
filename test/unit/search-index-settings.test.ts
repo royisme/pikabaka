@@ -102,7 +102,7 @@ t.test('Search index shows failed meetings and the real error, distinguishes all
     t.teardown(page.close);
     page.draw(); await page.settle();
     const html = page.html();
-    t.match(html, '✕ 2 meetings failed');
+    t.match(html, '2 meetings failed');
     t.match(html, 'Synthetic embedding quota exceeded');
     t.match(html, '3 pending'); t.match(html, '1 processing'); t.match(html, '5 completed'); t.match(html, '4 failed');
     t.notMatch(html, 'animate-spin');
@@ -151,7 +151,7 @@ for (const operation of ['retry', 'reindex'] as const) {
             if (operation === 'retry') page.click('Retry failed');
             else { page.click('Re-index all'); page.click('Re-index 73 meetings?'); }
             await page.settle();
-            t.match(page.html(), `✕ ${error}`);
+            t.match(page.html(), error);
             t.notMatch(page.html(), operation === 'retry' ? 'Retry requested' : 'Re-index requested');
         });
     }

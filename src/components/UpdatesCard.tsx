@@ -6,6 +6,8 @@ import { describeUpdateError } from '../lib/updateError';
 import { primaryButton, secondaryButton } from './settings/buttonStyles';
 import { SettingsRow, SettingsSection, Switch } from './settings/controls';
 
+const SUPPORT_URL = 'https://buymeacoffee.com/royisme';
+
 type UpdateStatus =
     | { kind: 'idle' | 'checking' | 'uptodate' }
     | { kind: 'downloading'; version: string; percent?: number }
@@ -125,6 +127,9 @@ export const UpdatesCard: React.FC = () => {
                     className={ready ? primaryButton : secondaryButton}
                 >
                     {actionLabel}
+                </button>
+                <button type="button" onClick={() => void window.electronAPI.openExternal(SUPPORT_URL)} className="rounded text-xs text-text-secondary hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-primary">
+                    Support Pika
                 </button>
             </SettingsRow>
             <SettingsRow label="Automatically check for updates">

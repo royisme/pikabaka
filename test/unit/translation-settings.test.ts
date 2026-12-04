@@ -18,7 +18,7 @@ t.test('Translation settings render the saved values with Advanced collapsed', a
     t.teardown(host.unmount);
     const html = host.html();
     t.match(html, /<h3[^>]*>Translation<\/h3>/);
-    t.match(html, /aria-pressed="true"[^>]*>● On</);
+    t.match(html, /role="switch" aria-checked="true" aria-label="Enable translation"/);
     t.equal(host.control('select', 'translation-target-language').props.value, 'chinese');
     const picker = host.component('ConnectionModelPicker');
     t.same([picker.props.connectionId, picker.props.model], ['invented-gateway', 'invented-model'], 'the saved connection and model reach the picker');
@@ -50,11 +50,11 @@ t.test('Advanced opens on request, keeps its values while collapsed, and segment
     host.click('Advanced');
     t.equal(host.control('select', 'translation-source-language').props.value, 'english-us');
     t.equal(host.control('textarea', 'translation-prompt').props.value, 'Invented edited prompt.');
-    t.equal(host.control('button', 'translation-segmentation-coherent').props['aria-pressed'], false);
-    host.click('translation-segmentation-coherent');
+    t.equal(host.control('select', 'translation-segmentation').props.value, 'sentence_bias');
+    host.change('select', 'translation-segmentation', 'coherent');
     await host.settle();
     t.same(profiles, ['coherent']);
-    t.equal(host.control('button', 'translation-segmentation-coherent').props['aria-pressed'], true);
+    t.equal(host.control('select', 'translation-segmentation').props.value, 'coherent');
 });
 
 t.test('Save sends exactly the seven existing fields, including the Advanced ones', async t => {
@@ -63,7 +63,7 @@ t.test('Save sends exactly the seven existing fields, including the Advanced one
         setTranscriptTranslationSettings: async (settings: unknown) => { writes.push(settings); return { success: true }; },
     }, saved);
     t.teardown(host.unmount);
-    host.click('Enable translation');
+    host.toggle('Enable translation');
     host.change('select', 'translation-target-language', 'german');
     const picker = host.component('ConnectionModelPicker');
     (picker.props.onChange as (next: { connectionId: string; model: string }) => void)({ connectionId: 'invented-other', model: 'invented-model-2' });
@@ -140,5 +140,6 @@ t.test('a failed translation Test opens the disclosure with the real error', asy
     host.click('Test translation');
     await host.settle();
     t.match(host.html(), /aria-expanded="true" aria-controls="translation-test"/);
-    t.match(host.html(), '✕ Invented translation test rejection');
+    t.match(host.html(), 'Not working');
+    t.match(host.html(), 'Invented translation test rejection');
 });

@@ -24,10 +24,10 @@ function renderSources(client: QueryClient) {
 
 const indexedAt = '2026-10-27T12:34:56.000Z';
 for (const [status, expected] of [
-    [{ state: 'indexed', provider: 'example:amber', dimensions: 3, indexedAt, error: null }, '✓ Indexed'],
-    [{ state: 'not-indexed', provider: null, dimensions: null, indexedAt: null, error: 'Embedding quota exceeded' }, '✕ Not indexed'],
-    [{ state: 'unknown', provider: null, dimensions: null, indexedAt: null, error: null }, '○ Unknown'],
-    [{ state: 'needs-reindex', provider: 'example:amber', dimensions: 3, indexedAt, error: null }, '▲ Needs re-index'],
+    [{ state: 'indexed', provider: 'example:amber', dimensions: 3, indexedAt, error: null }, 'Indexed'],
+    [{ state: 'not-indexed', provider: null, dimensions: null, indexedAt: null, error: 'Embedding quota exceeded' }, 'Not indexed'],
+    [{ state: 'unknown', provider: null, dimensions: null, indexedAt: null, error: null }, 'Unknown'],
+    [{ state: 'needs-reindex', provider: 'example:amber', dimensions: 3, indexedAt, error: null }, 'Needs re-index'],
 ] as Array<[NotesIndexStatus, string]>) {
     t.test(`Sources renders notes status ${status.state} from the status reply`, async t => {
         const previous = globalThis.window;
@@ -51,7 +51,7 @@ for (const [status, expected] of [
         if (status.indexedAt && status.state === 'indexed') t.match(html, new Date(indexedAt).toLocaleString());
         if (status.error) t.match(html, 'Embedding quota exceeded');
         if (status.state === 'needs-reindex') t.match(html, 'active embedding model differs');
-        if (status.state !== 'indexed') t.notMatch(html, '✓ Indexed');
+        if (status.state !== 'indexed') t.notMatch(html, 'Indexed');
         t.notMatch(html, 'animate-spin');
     });
 }
@@ -70,7 +70,7 @@ t.test('Sources shows the actual empty results', t => {
     client.setQueryData(['profile-notes'], '');
     const html = renderSources(client);
     t.match(html, '0 recorded meetings');
-    t.match(html, '○ Empty · 0 characters');
+    t.match(html, 'Empty · 0 characters');
     t.match(html, 'Add a note for Pika to search.');
     t.match(html, 'Write a note');
     t.match(html, 'Open meeting history');
@@ -86,7 +86,7 @@ t.test('Sources labels the capped history and counts the saved notes, not index 
     client.setQueryData(['profile-notes'], notes);
     const html = renderSources(client);
     t.match(html, 'The latest 50 recorded meetings');
-    t.match(html, `● Saved · ${notes.length} characters`);
+    t.match(html, `Saved · ${notes.length} characters`);
     t.match(html, '>Edit</button>');
     t.match(html, '>Remove</button>');
     t.notMatch(html, 'Write a note');
@@ -104,8 +104,8 @@ t.test('Sources shows real query errors instead of invented empty counts', t => 
         status: 'error', error: new Error('Notes storage unavailable'), data: null, dataUpdatedAt: Date.now(),
     });
     const html = renderSources(client);
-    t.match(html, '✕ History storage unavailable');
-    t.match(html, '✕ Notes storage unavailable');
+    t.match(html, 'History storage unavailable');
+    t.match(html, 'Notes storage unavailable');
     t.notMatch(html, '0 recorded meetings');
     t.notMatch(html, '0 characters');
     t.notMatch(html, 'Write a note');
@@ -125,9 +125,8 @@ t.test('Sources shows one Use when answering row per kind, with the reply state 
     t.notMatch(html, /interview profile/i);
     t.match(html, 'Pika may search your recorded meetings when you ask a question.');
     t.match(html, 'Pika may search your notes and imported documents when you ask a question. Off until you turn it on.');
-    t.match(html, '● On');
-    t.match(html, '○ Off');
-    t.match(html, 'bg-bg-component');
+    t.match(html, /role="switch" aria-checked="true"/);
+    t.match(html, /role="switch" aria-checked="false"/);
     t.notMatch(html, 'animate-spin');
     t.end();
 });
@@ -182,7 +181,7 @@ t.test('an indexed document row shows the name, kind, imported date, passages an
     const html = renderDocuments(documentsClient([importedDocument()], true));
     t.match(html, 'quarterly-planning.md');
     t.match(html, `Markdown · ${importedDate} · 42 passages`);
-    t.match(html, '✓ Indexed');
+    t.match(html, 'Indexed');
     t.match(html, 'example:amber');
     t.match(html, '3 dimensions');
     t.match(html, new Date(documentIndexedAt).toLocaleString());
@@ -195,16 +194,16 @@ t.test('an indexed document row shows the name, kind, imported date, passages an
 
 t.test('a needs-re-index row says what changed and offers Re-index', t => {
     const html = renderDocuments(documentsClient([importedDocument({ state: 'needs-reindex' })]));
-    t.match(html, '▲ Needs re-index: the search model changed. Not searched until re-indexed.');
+    t.match(html, 'Needs re-index: the search model changed. Not searched until re-indexed.');
     t.match(html, '>Re-index</button>');
     t.match(html, '>Remove</button>');
-    t.notMatch(html, '✓ Indexed');
+    t.notMatch(html, 'Indexed');
     t.end();
 });
 
 t.test('a failed re-index says the earlier index is still searched, with its time', t => {
     const html = renderDocuments(documentsClient([importedDocument({ state: 'failed', error: 'Synthetic quota refused' })]));
-    t.match(html, `▲ Re-index failed: Synthetic quota refused. Still searched with the index from ${new Date(documentIndexedAt).toLocaleString()}.`);
+    t.match(html, `Re-index failed: Synthetic quota refused. Still searched with the index from ${new Date(documentIndexedAt).toLocaleString()}.`);
     t.match(html, '>Re-index</button>');
     t.end();
 });
@@ -221,7 +220,7 @@ t.test('a failed first index shows the first line of the real error and offers R
     })]));
     t.match(html, 'vendor-contract-summary.docx');
     t.match(html, `Word document · ${importedDate} · 42 passages`);
-    t.match(html, '✕ Not indexed: Embedding provider not initialized');
+    t.match(html, 'Not indexed: Embedding provider not initialized');
     t.notMatch(html, 'synthetic stack line', 'only the first line of the error is shown');
     t.match(html, '>Re-index</button>');
     t.end();
@@ -229,12 +228,12 @@ t.test('a failed first index shows the first line of the real error and offers R
 
 t.test('a stopped index reads Not indexed and a running one reads Indexing with its passage count', t => {
     const stopped = renderDocuments(documentsClient([importedDocument({ state: 'not-indexed', provider: null, dimensions: null, indexedAt: null })]));
-    t.match(stopped, '○ Not indexed: indexing stopped before it finished.');
+    t.match(stopped, 'Not indexed: indexing stopped before it finished.');
     t.match(stopped, '>Re-index</button>');
 
     const running = renderDocuments(documentsClient([importedDocument({ kind: 'txt', name: 'meeting-agenda.txt', state: 'indexing', provider: null, dimensions: null, indexedAt: null, passages: 120 })]));
     t.match(running, `Text · ${importedDate} · 120 passages`);
-    t.match(running, '● Indexing 120 passages');
+    t.match(running, 'Indexing 120 passages');
     t.notMatch(running, '>Re-index</button>', 'a running index cannot be started again');
     t.match(running, '>Remove</button>');
     t.end();
@@ -273,7 +272,7 @@ t.test('a failed list shows its real error instead of the empty line', t => {
         errorUpdatedAt: Date.now(), dataUpdatedAt: Date.now(),
     });
     const html = renderDocuments(client);
-    t.match(html, '✕ Synthetic document listing unavailable');
+    t.match(html, 'Synthetic document listing unavailable');
     t.notMatch(html, 'No documents yet.');
     t.end();
 });
@@ -389,7 +388,7 @@ t.test('a failed import shows the real message and leaves the list unchanged', a
     page.click('Import a document'); await page.settle();
     t.comment(`import calls=${calls.import} list calls=${calls.list}`);
     t.equal(calls.import, 1);
-    t.match(page.html(), '✕ This document has no text Pika can read.');
+    t.match(page.html(), 'This document has no text Pika can read.');
     t.equal(calls.list, 1, 'a refused import does not refetch an unchanged list');
     t.match(page.html(), 'quarterly-planning.md');
 });
@@ -406,7 +405,7 @@ t.test('a cancelled import is not an error and a successful one refetches the li
     page.draw(); await page.settle();
     page.click('Import a document'); await page.settle();
     t.match(page.html(), 'No documents yet.');
-    t.notMatch(page.html(), '✕');
+    t.notMatch(page.html(), 'Not working');
 
     next = { success: true, document: importedDocument() };
     page.click('Import a document'); await page.settle();

@@ -80,7 +80,7 @@ t.test('failed Test shows the real failure and named uses block row deletion', t
         results: { used: { success: false, message: 'Invented host refused the request (429)' } },
         uses: [{ name: 'Quick answers', connectionId: 'used' }, { name: 'Agent', connectionId: 'used' }],
     });
-    t.match(html, '✕ Test failed: Invented host refused the request (429)');
+    t.match(html, 'Test failed: Invented host refused the request (429)');
     t.match(html, 'Used by Quick answers, Agent');
     t.match(html, /aria-label="Delete Invented gateway" disabled=""/);
     const confirm = list([c], { confirmId: c.id });
@@ -160,7 +160,7 @@ t.test('repair navigation opens an unconfigured built-in editor without adding i
         React.createElement(ConnectionsSettings)
     ), builtins);
     t.match(html, 'No providers yet. Add one to use a model.');
-    t.match(html, '>Edit OpenAI</h4>');
+    t.match(html, '>Edit OpenAI</h3>');
     t.match(html, /Interface<input readonly=""/i);
     t.match(html, /Name<input readonly=""/i);
     t.equal((html.match(/>Add provider<\/button>/g) ?? []).length, 1);
@@ -282,11 +282,11 @@ t.test('returned and rejected Deletes show real errors and retain the editor', a
     host.remove(); await host.settle();
     let html = renderToStaticMarkup(host.draw());
     t.match(html, 'Used by Agent');
-    t.match(html, '>Edit Invented gateway</h4>');
+    t.match(html, '>Edit Invented gateway</h3>');
     mode = 'reject'; host.remove(); await host.settle();
     html = renderToStaticMarkup(host.draw());
     t.match(html, 'Invented IPC delete rejection');
-    t.match(html, '>Edit Invented gateway</h4>');
+    t.match(html, '>Edit Invented gateway</h3>');
     t.equal(host.saved(), 0);
 });
 

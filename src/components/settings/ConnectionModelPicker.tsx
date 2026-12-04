@@ -2,15 +2,13 @@ import React, { createContext, useContext } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { AiConnectionType, AiConnectionView } from '../../types/electron';
 import ModelCombobox from './ModelCombobox';
-import { inputClass, secondaryButton, selectClass } from './buttonStyles';
+import { secondaryButton, selectClass } from './buttonStyles';
 
 export const ProviderNavigation = createContext<{ editorId?: string; open: (id?: string) => void } | null>(null);
 export const configuredProvider = (c: AiConnectionView) => !c.builtin || c.hasApiKey || c.customBaseUrl;
 export const interfaceLabel: Record<AiConnectionType, string> = {
     openai: 'OpenAI compatible', anthropic: 'Anthropic compatible', gemini: 'Gemini compatible',
 };
-
-const field = 'w-full h-11 bg-bg-input border border-border-subtle rounded-lg px-3 text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:border-accent-primary transition-colors';
 
 interface ConnectionModelPickerProps {
     /** Distinguishes the fields' ids when more than one picker is on a page. */
@@ -69,7 +67,7 @@ const ConnectionModelPicker: React.FC<ConnectionModelPickerProps> = ({ id, conne
                         id={`${id}-connection`}
                         value={connectionId}
                         onChange={(e) => onChange({ connectionId: e.target.value, model: e.target.value === connectionId ? model : '' })}
-                        className={compact ? `${selectClass} w-full` : field}
+                        className={`${selectClass} w-full`}
                     >
                         {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
                         {connectionId && !selected && <option value={connectionId}>{connectionId} (unavailable)</option>}
@@ -90,9 +88,8 @@ const ConnectionModelPicker: React.FC<ConnectionModelPickerProps> = ({ id, conne
                             onBlur={(next) => onModelBlur?.({ connectionId, model: next })}
                             placeholder={modelPlaceholder}
                             disabled={connectionId === '' && emptyLabel !== undefined}
-                            className={compact ? inputClass : undefined}
                         />
-                        <button onClick={() => void models.refetch()} disabled={!connectionId || models.isFetching} className={`${secondaryButton} ${compact ? '' : 'h-11'} shrink-0`}>Fetch</button>
+                        <button onClick={() => void models.refetch()} disabled={!connectionId || models.isFetching} className={`${secondaryButton} shrink-0`}>Fetch</button>
                     </div>
                 </div>
                 {compact && children}

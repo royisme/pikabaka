@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { selectClass } from './buttonStyles';
+import { StatusWord } from './controls';
 
 const AnswerLanguageSetting: React.FC = () => {
     const queryClient = useQueryClient();
@@ -36,7 +38,7 @@ const AnswerLanguageSetting: React.FC = () => {
         <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1 basis-48">
-                    <label htmlFor="ai-response-language" className="text-sm font-bold normal-case tracking-normal text-text-primary">AI Response Language</label>
+                    <label htmlFor="ai-response-language" className="text-[13px] font-medium text-text-primary">AI Response Language</label>
                     <p id="ai-response-language-help" className="text-xs text-text-secondary mt-0.5">
                         Reading language for quick answers and proactive cards; adds a translation when it differs from your speaking-language setting.
                     </p>
@@ -46,13 +48,13 @@ const AnswerLanguageSetting: React.FC = () => {
                     aria-describedby="ai-response-language-help"
                     value={aiResponseLanguage}
                     onChange={(event) => handleAiLanguageChange(event.target.value)}
-                    className="min-w-0 max-w-full bg-bg-component hover:bg-bg-elevated border border-border-subtle text-text-primary px-3 py-1.5 rounded-lg text-xs font-medium"
+                    className={`${selectClass} min-w-0 max-w-full`}
                 >
                     {!availableAiLanguages.some(option => option.code === aiResponseLanguage) && <option value={aiResponseLanguage}>{aiResponseLanguage}</option>}
                     {availableAiLanguages.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
                 </select>
             </div>
-            {error ? <p role="alert" className="text-xs text-text-primary break-words">✕ {(error as Error).message}</p> : null}
+            {error ? <p role="alert" className="text-xs text-text-primary break-words"><StatusWord status="Not working" /> {(error as Error).message}</p> : null}
         </div>
     );
 };

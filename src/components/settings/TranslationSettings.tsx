@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check } from 'lucide-react';
 import ConnectionModelPicker from './ConnectionModelPicker';
 import TranslationTest from './TranslationTest';
-import { primaryButton, secondaryButton } from './buttonStyles';
+import { blockClass, primaryButton, secondaryButton, selectClass, textareaClass } from './buttonStyles';
+import { SettingsRow, SettingsSection, Switch } from './controls';
 
 const DEFAULT_TRANSCRIPT_TRANSLATION_PROMPT =
     'You are a realtime subtitle translator. Preserve meaning, tone, technical terms, product names, numbers, and code tokens exactly when appropriate. Do not summarize, do not add explanations, and do not omit information. Return only the translated sentence(s), with no prefix/suffix and no markdown.';
@@ -27,9 +27,6 @@ type TranslationValues = {
     sourceLanguage: string;
     targetLanguage: string;
 };
-
-const fieldLabel = 'text-xs font-medium text-text-secondary block';
-const field = 'w-full h-11 bg-bg-input border border-border-subtle rounded-lg px-3 text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:border-accent-primary transition-colors';
 
 /**
  * Recorded speech is translated after the fact. What is shown is a draft over the saved settings; Save
@@ -80,51 +77,39 @@ const TranslationSettings = ({ languages }: { languages: Array<{ value: string; 
         }
     };
 
+    const chosenProfile = TRANSCRIPT_ASSEMBLER_PROFILE_OPTIONS.find((option) => option.value === profile);
+
     return (
-        <div className="min-w-0 bg-bg-card rounded-xl border border-border-subtle p-4">
-            <h3 className="text-lg font-bold text-text-primary mb-1">Translation</h3>
-            <p className="text-xs text-text-secondary mb-5">STT is realtime. Translation is applied asynchronously to final segments from the other party.</p>
+        <div className="min-w-0 space-y-5">
+            <p className="text-xs text-text-secondary">STT is realtime. Translation is applied asynchronously to final segments from the other party.</p>
 
-            <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                        <label className={fieldLabel}>Enable Translation</label>
-                        <p className="text-[11px] text-text-tertiary mt-1">Choose a connection and model below.</p>
-                    </div>
-                    <button
-                        type="button"
-                        aria-label="Enable translation"
-                        aria-pressed={value.enabled}
-                        onClick={() => change({ enabled: !value.enabled })}
-                        className="text-xs bg-bg-input hover:bg-bg-elevated border border-border-subtle text-text-primary px-3 py-1.5 rounded-md shrink-0"
-                    >
-                        {value.enabled ? '● On' : '○ Off'}
-                    </button>
-                </div>
-
-                <div className="space-y-1.5">
-                    <label htmlFor="translation-target-language" className={fieldLabel}>Target language</label>
+            <SettingsSection title="Translation">
+                <SettingsRow label="Enable Translation" description="Choose a connection and model below.">
+                    <Switch label="Enable translation" checked={value.enabled} onChange={(enabled) => change({ enabled })} />
+                </SettingsRow>
+                <SettingsRow label="Target language">
                     <select
                         id="translation-target-language"
+                        aria-label="Target language"
                         value={value.targetLanguage}
                         onChange={(event) => change({ targetLanguage: event.target.value })}
-                        className={field}
+                        className={selectClass}
                     >
+                        {!languages.some((option) => option.value === value.targetLanguage) && <option value={value.targetLanguage} disabled>{value.targetLanguage}</option>}
                         {languages.map((option) => (
                             <option key={option.value} value={option.value}>{option.label}</option>
                         ))}
                     </select>
-                </div>
-
-                <div className="space-y-1.5">
-                    <label className={fieldLabel}>Translation model</label>
+                </SettingsRow>
+                <div className={blockClass}>
+                    <p className="text-[13px] font-medium text-text-primary">Translation model</p>
                     <ConnectionModelPicker
                         id="translation"
                         connectionId={value.provider}
                         model={value.model}
                         onChange={(next) => change({ provider: next.connectionId, model: next.model })}
                     />
-                    <p className="text-[11px] text-text-tertiary">Add connections and their API keys in Connections.</p>
+                    <p className="text-[11px] text-text-secondary">Add connections and their API keys in Connections.</p>
                     <TranslationTest
                         provider={value.provider}
                         model={value.model}
@@ -132,111 +117,91 @@ const TranslationSettings = ({ languages }: { languages: Array<{ value: string; 
                         targetLanguage={value.targetLanguage}
                     />
                 </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <button
-                        onClick={() => void save()}
-                        className={primaryButton}
-                    >
-                        {savedShown ? '✓ Saved' : 'Save Translation Settings'}
-                    </button>
-                    <p className="text-[11px] text-text-tertiary sm:pl-1">Only final transcript segments from the other party are translated.</p>
-                </div>
-                {saveError ? <p role="alert" className="text-[11px] text-state-danger break-words [overflow-wrap:anywhere]">{saveError}</p> : null}
-
-                <div className="space-y-3">
-                    <button
-                        type="button"
-                        aria-expanded={showAdvanced}
-                        aria-controls="translation-advanced"
-                        onClick={() => setShowAdvanced(!showAdvanced)}
-                        className={secondaryButton}
-                    >
-                        Advanced
-                    </button>
-                    <div id="translation-advanced" hidden={!showAdvanced} className="space-y-4">
-                        <div className="space-y-1.5">
-                            <label htmlFor="translation-source-language" className={fieldLabel}>Source language hint</label>
-                            <select
-                                id="translation-source-language"
-                                value={value.sourceLanguage}
-                                onChange={(event) => change({ sourceLanguage: event.target.value })}
-                                className={field}
-                            >
-                                <option value="auto">Auto-detect (recommended)</option>
-                                {languages.map((option) => (
-                                    <option key={option.value} value={option.value}>{option.label}</option>
-                                ))}
-                            </select>
-                            <p className="text-[11px] text-text-tertiary leading-snug">
-                                Guides the translation model. When no language is detected, this is also used to skip translation if it matches the target language.
-                            </p>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <label htmlFor="translation-display-mode" className={fieldLabel}>Display Mode</label>
-                            <select
-                                id="translation-display-mode"
-                                value={value.displayMode}
-                                onChange={(event) => change({ displayMode: event.target.value as DisplayMode })}
-                                className={field}
-                            >
-                                <option value="original">Original Only</option>
-                                <option value="translated">Translation Only</option>
-                                <option value="both">Original + Translation</option>
-                            </select>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <label htmlFor="translation-prompt" className={fieldLabel}>Translation Prompt</label>
-                                <button
-                                    type="button"
-                                    onClick={() => change({ prompt: DEFAULT_TRANSCRIPT_TRANSLATION_PROMPT })}
-                                    className={secondaryButton}
-                                >
-                                    Reset to Default
-                                </button>
-                            </div>
-                            <textarea
-                                id="translation-prompt"
-                                value={value.prompt}
-                                onChange={(event) => change({ prompt: event.target.value })}
-                                rows={4}
-                                className="w-full bg-bg-input border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:border-accent-primary transition-colors resize-y"
-                            />
-                        </div>
-
-                        <div>
-                            <h4 className="text-sm font-bold text-text-primary mb-1">Transcript Segmentation</h4>
-                            <p className="text-xs text-text-secondary mb-3">Choose how patiently Pika buffers final speech segments before translation.</p>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                {TRANSCRIPT_ASSEMBLER_PROFILE_OPTIONS.map((option) => {
-                                    const selected = profile === option.value;
-                                    return (
-                                        <button
-                                            key={option.value}
-                                            id={`translation-segmentation-${option.value}`}
-                                            type="button"
-                                            aria-pressed={selected}
-                                            onClick={() => void chooseProfile(option.value)}
-                                            className={`rounded-xl border p-4 text-left transition-colors ${selected
-                                                ? 'bg-bg-input border-accent-primary text-text-primary'
-                                                : 'bg-bg-card border-border-subtle text-text-secondary hover:bg-bg-elevated hover:text-text-primary'
-                                                }`}
-                                        >
-                                            <div className="flex items-center justify-between gap-3 mb-2">
-                                                <span className="text-sm font-semibold">{option.label}</span>
-                                                {selected && <Check size={15} className="text-accent-primary" />}
-                                            </div>
-                                            <p className="text-xs leading-relaxed text-text-tertiary">{option.desc}</p>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
+                <div className={blockClass}>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button onClick={() => void save()} className={primaryButton}>
+                            {savedShown ? '✓ Saved' : 'Save Translation Settings'}
+                        </button>
+                        <p className="text-[11px] text-text-secondary">Only final transcript segments from the other party are translated.</p>
                     </div>
+                    {saveError ? <p role="alert" className="text-[11px] text-state-danger break-words [overflow-wrap:anywhere]">{saveError}</p> : null}
                 </div>
+            </SettingsSection>
+
+            <div>
+                <button
+                    type="button"
+                    aria-expanded={showAdvanced}
+                    aria-controls="translation-advanced"
+                    onClick={() => setShowAdvanced(!showAdvanced)}
+                    className={secondaryButton}
+                >
+                    Advanced
+                </button>
+            </div>
+            <div id="translation-advanced" hidden={!showAdvanced} className="space-y-5">
+                <SettingsSection>
+                    <SettingsRow label="Source language hint" description="Guides the translation model. When no language is detected, this is also used to skip translation if it matches the target language.">
+                        <select
+                            id="translation-source-language"
+                            aria-label="Source language hint"
+                            value={value.sourceLanguage}
+                            onChange={(event) => change({ sourceLanguage: event.target.value })}
+                            className={selectClass}
+                        >
+                            <option value="auto">Auto-detect (recommended)</option>
+                            {value.sourceLanguage !== 'auto' && !languages.some((option) => option.value === value.sourceLanguage) && <option value={value.sourceLanguage} disabled>{value.sourceLanguage}</option>}
+                            {languages.map((option) => (
+                                <option key={option.value} value={option.value}>{option.label}</option>
+                            ))}
+                        </select>
+                    </SettingsRow>
+                    <SettingsRow label="Display Mode">
+                        <select
+                            id="translation-display-mode"
+                            aria-label="Display Mode"
+                            value={value.displayMode}
+                            onChange={(event) => change({ displayMode: event.target.value as DisplayMode })}
+                            className={selectClass}
+                        >
+                            <option value="original">Original Only</option>
+                            <option value="translated">Translation Only</option>
+                            <option value="both">Original + Translation</option>
+                        </select>
+                    </SettingsRow>
+                    <SettingsRow label="Transcript Segmentation" description={`How patiently Pika buffers final speech segments before translation. ${chosenProfile?.desc ?? ''}`}>
+                        <select
+                            id="translation-segmentation"
+                            aria-label="Transcript Segmentation"
+                            value={profile}
+                            onChange={(event) => void chooseProfile(event.target.value as TranscriptAssemblerProfile)}
+                            className={selectClass}
+                        >
+                            {TRANSCRIPT_ASSEMBLER_PROFILE_OPTIONS.map((option) => (
+                                <option key={option.value} value={option.value}>{option.label}</option>
+                            ))}
+                        </select>
+                    </SettingsRow>
+                    <div className={blockClass}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label htmlFor="translation-prompt" className="text-[13px] font-medium text-text-primary">Translation Prompt</label>
+                            <button
+                                type="button"
+                                onClick={() => change({ prompt: DEFAULT_TRANSCRIPT_TRANSLATION_PROMPT })}
+                                className={secondaryButton}
+                            >
+                                Reset to Default
+                            </button>
+                        </div>
+                        <textarea
+                            id="translation-prompt"
+                            value={value.prompt}
+                            onChange={(event) => change({ prompt: event.target.value })}
+                            rows={4}
+                            className={textareaClass}
+                        />
+                    </div>
+                </SettingsSection>
             </div>
         </div>
     );

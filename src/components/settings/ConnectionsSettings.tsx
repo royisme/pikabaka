@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AiConnectionType, AiConnectionView, HeaderEdit } from '../../types/electron';
 import { connectionNeedsKey } from '../../../electron/services/aiConnections';
 import { configuredProvider, interfaceLabel, ProviderNavigation } from './ConnectionModelPicker';
-import { primaryButton, secondaryButton } from './buttonStyles';
+import { blockClass, inputClass, primaryButton, secondaryButton, selectClass } from './buttonStyles';
+import { SettingsSection, StatusWord } from './controls';
 
 const TYPE_HINT: Record<AiConnectionType, string> = {
     openai: 'OpenAI, Groq, OpenRouter, DeepSeek, a gateway of your own, Ollama and LM Studio speak this interface.',
@@ -15,7 +16,6 @@ const DEFAULT_HOST: Record<AiConnectionType, string> = {
     anthropic: 'https://api.anthropic.com',
     gemini: 'https://generativelanguage.googleapis.com',
 };
-const field = 'w-full h-11 bg-bg-input border border-border-subtle rounded-lg px-3 text-sm text-text-primary placeholder-text-tertiary';
 type TestResult = { success: boolean; message: string };
 type Uses = Array<{ name: string; connectionId: string }>;
 // One row of the custom-header draft: a saved row keeps its name and only sends a value the user typed.
@@ -52,20 +52,20 @@ export function ProviderList({ connections, uses, results, busyId, confirmId, ca
     onEdit: (c: AiConnectionView) => void; onRemove: (c: AiConnectionView) => void; onConfirm: (id?: string) => void;
 }) {
     const visible = connections.filter(configuredProvider);
-    return <div>
-        {!visible.length && <p className="p-4 text-xs text-text-secondary">No providers yet. Add one to use a model.</p>}
+    return <div className="divide-y divide-outline-variant">
+        {!visible.length && <p className={`${blockClass} text-xs text-text-secondary`}>No providers yet. Add one to use a model.</p>}
         {visible.map(c => {
             const usedBy = uses.filter(use => use.connectionId === c.id).map(use => use.name);
             const result = results[c.id];
-            return <div key={c.id} className="p-4 border-t border-border-subtle flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => onEdit(c)} disabled={!!busyId} className="min-w-0 flex-1 basis-full sm:basis-0 text-left space-y-1">
-                    <span className="block text-sm font-medium text-text-primary break-words [overflow-wrap:anywhere]">{c.name}</span>
+            return <div key={c.id} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
+                <button type="button" onClick={() => onEdit(c)} disabled={!!busyId} className="min-w-0 flex-1 basis-full sm:basis-0 text-left space-y-0.5">
+                    <span className="block text-[13px] font-medium text-text-primary break-words [overflow-wrap:anywhere]">{c.name}</span>
                     <span className="block text-xs text-text-secondary break-words [overflow-wrap:anywhere]">{interfaceLabel[c.type]} · {c.baseUrl.replace(/^https?:\/\//i, '')}</span>
                     <span className="flex items-center gap-1.5 text-[11px] text-text-secondary">
                         <span aria-hidden="true" className={`inline-block w-2 h-2 rounded-full ${c.hasApiKey ? 'bg-state-success' : 'border border-text-tertiary'}`} />
                         {c.hasApiKey ? 'Key saved' : connectionNeedsKey(c.baseUrl) ? 'No key' : 'No key needed'}
                     </span>
-                    {result && <span className="block text-xs text-text-primary break-words [overflow-wrap:anywhere]">{result.success ? '●' : '✕ Test failed:'} {result.message}</span>}
+                    {result && <span className="block text-xs text-text-primary break-words [overflow-wrap:anywhere]"><StatusWord status={result.success ? 'Ready' : 'Not working'} /> {result.success ? '' : 'Test failed: '}{result.message}</span>}
                     {!c.builtin && usedBy.length > 0 && <span className="block text-[11px] text-text-secondary">Used by {usedBy.join(', ')}</span>}
                 </button>
                 {c.builtin ? <button type="button" disabled={!!busyId} onClick={() => onRemove(c)} className={secondaryButton}>{busyId === c.id ? 'Saving…' : 'Remove key and reset host'}</button>
@@ -103,66 +103,69 @@ export function ProviderEditor({ connection, onClose, onSaved, onTest, onBusy, d
     const change = (next: Partial<typeof draft>) => { setDraft({ ...draft, ...next }); save.reset(); test.reset(); };
     const changeHeaders = (next: HeaderRow[]) => { setHeaders(next); save.reset(); test.reset(); };
     const changeHeader = (index: number, next: Partial<HeaderRow>) => changeHeaders(headers.map((row, i) => i === index ? { ...row, ...next } : row));
-    return <section className="bg-bg-item-surface rounded-xl p-5 border border-border-subtle space-y-3">
-        <h4 className="text-sm font-bold text-text-primary">{connection ? `Edit ${connection.name}` : 'Add provider'}</h4>
-        <fieldset disabled={busy} className="space-y-3 min-w-0">
-            <label className="block text-xs text-text-secondary space-y-1">Interface
-                {connection ? <input readOnly value={interfaceLabel[draft.type]} className={field} /> : <select value={draft.type} onChange={e => {
-                    const type = e.target.value as AiConnectionType;
-                    change({ type, baseUrl: DEFAULT_HOST[type] });
-                }} className={field}>{(Object.keys(interfaceLabel) as AiConnectionType[]).map(type => <option key={type} value={type}>{interfaceLabel[type]}</option>)}</select>}
-            </label>
-            <p className="text-[11px] text-text-tertiary">{TYPE_HINT[draft.type]}</p>
-            <label className="block text-xs text-text-secondary space-y-1">Name<input value={draft.name} readOnly={connection?.builtin} onChange={e => change({ name: e.target.value })} className={field} /></label>
-            <label className="block text-xs text-text-secondary space-y-1">Base URL<input value={draft.baseUrl} onChange={e => change({ baseUrl: e.target.value })} className={field} /></label>
-            <label className="block text-xs text-text-secondary space-y-1">API key<input type="password" autoComplete="off" value={draft.apiKey} onChange={e => change({ apiKey: e.target.value })} placeholder={connection?.hasApiKey ? 'Saved. Leave empty to keep it.' : 'Optional for a local address'} className={field} /></label>
-            {!connection?.builtin && <div className="space-y-2 min-w-0">
-                <p className="text-xs text-text-secondary">Custom headers (optional)</p>
-                {!headers.length && <p className="text-xs text-text-secondary">No custom headers.</p>}
-                {headers.map((row, index) => <div key={index} className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-end gap-2 min-w-0">
-                        {row.saved
-                            ? <div className="min-w-0 flex-1 basis-full min-[560px]:basis-0 space-y-1">
-                                <p className="text-xs text-text-secondary">Name</p>
-                                <p className="flex h-11 min-w-0 items-center gap-1.5 text-sm text-text-primary">
-                                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">{row.name}</span>
-                                    {!row.removed && <><span aria-hidden="true" className="inline-block w-2 h-2 shrink-0 rounded-full bg-state-success" /><span className="text-[11px] text-text-secondary">set</span></>}
-                                </p>
-                            </div>
-                            : <label className="min-w-0 flex-1 basis-full min-[560px]:basis-0 block text-xs text-text-secondary space-y-1">Name
-                                <input aria-label={`Header ${index + 1} name`} value={row.name} onChange={e => changeHeader(index, { name: e.target.value })} className={field} />
-                            </label>}
-                        {row.removed
-                            ? <p className="min-w-0 flex-1 basis-full min-[560px]:basis-0 text-xs text-text-primary">Removing on Save.</p>
-                            : <label className="min-w-0 flex-1 basis-full min-[560px]:basis-0 block text-xs text-text-secondary space-y-1">Value
-                                <input type="password" aria-label={`Header ${index + 1} value`} autoComplete="off" value={row.value} onChange={e => changeHeader(index, { value: e.target.value })} placeholder={row.saved ? 'Saved. Type to replace.' : undefined} className={field} />
-                            </label>}
-                        {row.removed
-                            ? <button type="button" aria-label={`Keep ${row.name}`} onClick={() => changeHeader(index, { removed: false })} className={secondaryButton}>Keep</button>
-                            : <button type="button" aria-label={row.saved ? `Remove ${row.name}` : 'Remove header'} onClick={() => row.saved ? changeHeader(index, { removed: true, value: '' }) : changeHeaders(headers.filter((_, i) => i !== index))} className={secondaryButton}>Remove</button>}
-                    </div>
-                    {headerErrors[index] && <p className="text-[11px] text-state-danger">{headerErrors[index]}</p>}
-                </div>)}
-                <button type="button" onClick={() => changeHeaders([...headers, { name: '', value: '', saved: false, removed: false }])} className={secondaryButton}>Add header</button>
-            </div>}
-        </fieldset>
-        <p className="text-[11px] text-text-secondary">Asks the host for its model list. It does not check a model, images or tools.</p>
-        <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy || headerErrors.some(Boolean)} className={secondaryButton} onClick={() => test.mutate(undefined, {
-                onSuccess: message => onTest({ success: true, message }),
-                onError: error => onTest({ success: false, message: (error as Error).message }),
-            })}>{test.isPending ? 'Testing…' : 'Test'}</button>
-            <button type="button" disabled={busy || headerErrors.some(Boolean)} className={primaryButton} onClick={() => {
-                onBusy(true);
-                save.mutate(undefined, { onSuccess: onSaved, onSettled: () => onBusy(false) });
-            }}>{save.isPending ? 'Saving…' : 'Save'}</button>
-            <button type="button" disabled={disabled || save.isPending} onClick={onClose} className={secondaryButton}>Cancel</button>
+    return <SettingsSection title={connection ? `Edit ${connection.name}` : 'Add provider'}>
+        <div className={blockClass}>
+            <fieldset disabled={busy} className="space-y-3 min-w-0">
+                <label className="block text-xs text-text-secondary space-y-1">Interface
+                    {connection ? <input readOnly value={interfaceLabel[draft.type]} className={inputClass} /> : <select value={draft.type} onChange={e => {
+                        const type = e.target.value as AiConnectionType;
+                        change({ type, baseUrl: DEFAULT_HOST[type] });
+                    }} className={`${selectClass} w-full`}>{(Object.keys(interfaceLabel) as AiConnectionType[]).map(type => <option key={type} value={type}>{interfaceLabel[type]}</option>)}</select>}
+                </label>
+                <p className="text-[11px] text-text-secondary">{TYPE_HINT[draft.type]}</p>
+                <label className="block text-xs text-text-secondary space-y-1">Name<input value={draft.name} readOnly={connection?.builtin} onChange={e => change({ name: e.target.value })} className={inputClass} /></label>
+                <label className="block text-xs text-text-secondary space-y-1">Base URL<input value={draft.baseUrl} onChange={e => change({ baseUrl: e.target.value })} className={inputClass} /></label>
+                <label className="block text-xs text-text-secondary space-y-1">API key<input type="password" autoComplete="off" value={draft.apiKey} onChange={e => change({ apiKey: e.target.value })} placeholder={connection?.hasApiKey ? 'Saved. Leave empty to keep it.' : 'Optional for a local address'} className={inputClass} /></label>
+                {!connection?.builtin && <div className="space-y-2 min-w-0">
+                    <p className="text-xs text-text-secondary">Custom headers (optional)</p>
+                    {!headers.length && <p className="text-xs text-text-secondary">No custom headers.</p>}
+                    {headers.map((row, index) => <div key={index} className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-end gap-2 min-w-0">
+                            {row.saved
+                                ? <div className="min-w-0 flex-1 basis-full min-[560px]:basis-0 space-y-1">
+                                    <p className="text-xs text-text-secondary">Name</p>
+                                    <p className="flex h-9 min-w-0 items-center gap-1.5 text-[13px] text-text-primary">
+                                        <span className="min-w-0 break-words [overflow-wrap:anywhere]">{row.name}</span>
+                                        {!row.removed && <><span aria-hidden="true" className="inline-block w-2 h-2 shrink-0 rounded-full bg-state-success" /><span className="text-[11px] text-text-secondary">set</span></>}
+                                    </p>
+                                </div>
+                                : <label className="min-w-0 flex-1 basis-full min-[560px]:basis-0 block text-xs text-text-secondary space-y-1">Name
+                                    <input aria-label={`Header ${index + 1} name`} value={row.name} onChange={e => changeHeader(index, { name: e.target.value })} className={inputClass} />
+                                </label>}
+                            {row.removed
+                                ? <p className="min-w-0 flex-1 basis-full min-[560px]:basis-0 text-xs text-text-primary">Removing on Save.</p>
+                                : <label className="min-w-0 flex-1 basis-full min-[560px]:basis-0 block text-xs text-text-secondary space-y-1">Value
+                                    <input type="password" aria-label={`Header ${index + 1} value`} autoComplete="off" value={row.value} onChange={e => changeHeader(index, { value: e.target.value })} placeholder={row.saved ? 'Saved. Type to replace.' : undefined} className={inputClass} />
+                                </label>}
+                            {row.removed
+                                ? <button type="button" aria-label={`Keep ${row.name}`} onClick={() => changeHeader(index, { removed: false })} className={secondaryButton}>Keep</button>
+                                : <button type="button" aria-label={row.saved ? `Remove ${row.name}` : 'Remove header'} onClick={() => row.saved ? changeHeader(index, { removed: true, value: '' }) : changeHeaders(headers.filter((_, i) => i !== index))} className={secondaryButton}>Remove</button>}
+                        </div>
+                        {headerErrors[index] && <p className="text-[11px] text-state-danger">{headerErrors[index]}</p>}
+                    </div>)}
+                    <button type="button" onClick={() => changeHeaders([...headers, { name: '', value: '', saved: false, removed: false }])} className={secondaryButton}>Add header</button>
+                </div>}
+            </fieldset>
         </div>
-        <div aria-live="polite" className="text-xs text-text-primary break-words [overflow-wrap:anywhere]">
-            {test.isError ? <p>✕ Test failed: {(test.error as Error).message}</p> : test.data ? <p>● {test.data}</p> : null}
-            {save.isError && <p role="alert">✕ {(save.error as Error).message}</p>}
+        <div className={blockClass}>
+            <p className="text-[11px] text-text-secondary">Asks the host for its model list. It does not check a model, images or tools.</p>
+            <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy || headerErrors.some(Boolean)} className={secondaryButton} onClick={() => test.mutate(undefined, {
+                    onSuccess: message => onTest({ success: true, message }),
+                    onError: error => onTest({ success: false, message: (error as Error).message }),
+                })}>{test.isPending ? 'Testing…' : 'Test'}</button>
+                <button type="button" disabled={busy || headerErrors.some(Boolean)} className={primaryButton} onClick={() => {
+                    onBusy(true);
+                    save.mutate(undefined, { onSuccess: onSaved, onSettled: () => onBusy(false) });
+                }}>{save.isPending ? 'Saving…' : 'Save'}</button>
+                <button type="button" disabled={disabled || save.isPending} onClick={onClose} className={secondaryButton}>Cancel</button>
+            </div>
+            <div aria-live="polite" className="text-xs text-text-primary break-words [overflow-wrap:anywhere]">
+                {test.isError ? <p><StatusWord status="Not working" /> Test failed: {(test.error as Error).message}</p> : test.data ? <p><StatusWord status="Ready" /> {test.data}</p> : null}
+                {save.isError && <p role="alert"><StatusWord status="Not working" /> {(save.error as Error).message}</p>}
+            </div>
         </div>
-    </section>;
+    </SettingsSection>;
 }
 
 const ConnectionsSettings: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
@@ -203,19 +206,18 @@ const ConnectionsSettings: React.FC<{ onChanged?: () => void }> = ({ onChanged }
     const selected = typeof editor === 'object' ? editor ?? undefined : connections.data?.find(c => c.id === editor);
     const busy = saving || remove.isPending;
     return <div className="space-y-5">
-        <section className="bg-bg-item-surface rounded-xl border border-border-subtle">
-            <div className="p-4 flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-sm font-bold text-text-primary">Language model providers</h3>
-                <button type="button" disabled={busy} onClick={() => { remove.reset(); setEditor('add'); }} className={primaryButton}>Add provider</button>
-            </div>
-            {connections.isLoading ? <p className="p-4 text-xs text-text-secondary">Loading providers…</p> : connections.isError ? <p role="alert" className="p-4 text-xs text-text-primary">✕ {(connections.error as Error).message}</p> : <ProviderList
+        <SettingsSection title="Language model providers">
+            {connections.isLoading ? <p className={`${blockClass} text-xs text-text-secondary`}>Loading providers…</p> : connections.isError ? <p role="alert" className={`${blockClass} text-xs text-text-primary`}><StatusWord status="Not working" /> {(connections.error as Error).message}</p> : <ProviderList
                 connections={connections.data ?? []} uses={uses.data ?? []} results={results} busyId={busy ? remove.variables?.id ?? 'saving' : undefined}
                 confirmId={confirmId} canDelete={uses.isSuccess && !uses.isFetching}
                 onEdit={c => { remove.reset(); setEditor(c); }} onRemove={c => remove.mutate(c)} onConfirm={setConfirmId}
             />}
-            {uses.isError && <p role="alert" className="p-4 text-xs text-text-primary">✕ Could not check provider uses: {(uses.error as Error).message}</p>}
-            {remove.isError && <p role="alert" className="p-4 text-xs text-text-primary">✕ {(remove.error as Error).message}</p>}
-        </section>
+            {uses.isError && <p role="alert" className={`${blockClass} text-xs text-text-primary`}><StatusWord status="Not working" /> Could not check provider uses: {(uses.error as Error).message}</p>}
+            {remove.isError && <p role="alert" className={`${blockClass} text-xs text-text-primary`}><StatusWord status="Not working" /> {(remove.error as Error).message}</p>}
+            <div className={blockClass}>
+                <button type="button" disabled={busy} onClick={() => { remove.reset(); setEditor('add'); }} className={primaryButton}>Add provider</button>
+            </div>
+        </SettingsSection>
         {(editor === 'add' || selected) && <ProviderEditor key={selected?.id ?? 'add'} connection={selected} disabled={remove.isPending}
             onClose={() => setEditor(null)} onBusy={setSaving} onSaved={() => { setEditor(null); changed(); }}
             onTest={result => { if (selected) setResults(previous => ({ ...previous, [selected.id]: result })); }}

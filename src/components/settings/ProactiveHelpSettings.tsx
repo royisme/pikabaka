@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AgentGateDecision } from '../../types/electron';
-import { primaryButton, secondaryButton } from './buttonStyles';
+import { blockClass, inputClass, primaryButton, secondaryButton, selectClass } from './buttonStyles';
+import { SettingsRow, SettingsSection, StatusWord } from './controls';
 
 type Mode = 'log' | 'on' | 'off';
 type Status = Awaited<ReturnType<Window['electronAPI']['agentGateStatus']>>;
@@ -11,8 +12,6 @@ const MODE_HELP: Record<Mode, string> = {
     on: 'Judge each line and show a card when help is wanted.',
     off: 'Do nothing.',
 };
-
-const input = 'w-full h-11 bg-bg-input border border-border-subtle rounded-lg px-3 text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:border-accent-primary transition-colors';
 
 function percent(value?: number): string {
     return value === undefined ? '–' : `${Math.round(value * 100)}%`;
@@ -67,116 +66,110 @@ const ProactiveHelpSettings = ({ onOpenProviders }: { onOpenProviders: () => voi
 
     const statusLine =
         status.data?.state === 'unavailable'
-            ? `Proactive help unavailable: ${status.data.reason ?? 'unknown reason'}`
+            ? <><StatusWord status="Not working" /> Proactive help unavailable: {status.data.reason ?? 'unknown reason'}</>
             : status.data?.state === 'unconfigured'
-              ? 'Not configured: set a model, a base URL and a key (a key is optional for a local address).'
+              ? <><StatusWord status="Not set up" /> Set a model, a base URL and a key (a key is optional for a local address).</>
               : status.data?.state === 'ok'
-                ? 'Ready.'
-                : '';
+                ? <StatusWord status="Ready" />
+                : null;
 
     return (
-        <div>
-            <h3 className="text-lg font-bold text-text-primary mb-1">Proactive help</h3>
-            <p className="text-xs text-text-secondary mb-5">
-                A decision model reads the conversation and judges whether help is needed. Show cards is on by default once a decision model is configured.
-            </p>
-
-            <div className="space-y-4">
-                <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-text-secondary block">Mode</label>
-                    <select value={mode} onChange={(e) => setDraft({ ...draft, mode: e.target.value as Mode })} className={input}>
+        <div className="space-y-5">
+            <SettingsSection title="Proactive help">
+                <div className={blockClass}>
+                    <p className="text-xs text-text-secondary">
+                        A decision model reads the conversation and judges whether help is needed. Show cards is on by default once a decision model is configured.
+                    </p>
+                    <p className="text-xs text-text-secondary">
+                        The decision service address and key are in <button type="button" onClick={onOpenProviders} className="text-primary hover:underline">Connections</button>.
+                    </p>
+                    {statusLine && <p className="text-xs text-text-primary break-words">{statusLine}</p>}
+                </div>
+                <SettingsRow label="Mode" description={MODE_HELP[mode]}>
+                    <select aria-label="Mode" value={mode} onChange={(e) => setDraft({ ...draft, mode: e.target.value as Mode })} className={selectClass}>
                         <option value="log">Log only</option>
                         <option value="on">Show cards</option>
                         <option value="off">Off</option>
                     </select>
-                    <p className="text-[11px] text-text-tertiary leading-snug">{MODE_HELP[mode]}</p>
-                </div>
-
-                <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-text-secondary block">Decision model</label>
-                    <input type="text" value={model} onChange={(e) => setDraft({ ...draft, model: e.target.value })} placeholder="Model id" className={input} />
-                </div>
-                <p className="text-xs text-text-secondary">
-                    The decision service address and key are in <button type="button" onClick={onOpenProviders} className="text-primary hover:underline">Connections</button>.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-text-secondary block">Threshold: {percent(threshold)}</label>
-                        <input
-                            type="range"
-                            min={0}
-                            max={1}
-                            step={0.05}
-                            value={threshold}
-                            onChange={(e) => setDraft({ ...draft, threshold: Number(e.target.value) })}
-                            className="w-full"
-                        />
-                        <p className="text-[11px] text-text-tertiary leading-snug">Help is offered only when the model is at least this sure.</p>
+                </SettingsRow>
+                <SettingsRow label="Decision model">
+                    <div className="w-64">
+                        <input type="text" value={model} onChange={(e) => setDraft({ ...draft, model: e.target.value })} placeholder="Model id" className={inputClass} />
                     </div>
-                    <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-text-secondary block">Cooldown (seconds)</label>
+                </SettingsRow>
+                <SettingsRow label="Threshold" description="Help is offered only when the model is at least this sure.">
+                    <input
+                        type="range"
+                        aria-label="Threshold"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={threshold}
+                        onChange={(e) => setDraft({ ...draft, threshold: Number(e.target.value) })}
+                        className="w-40"
+                    />
+                    <span className="w-10 text-right text-xs font-medium text-text-primary tabular-nums">{percent(threshold)}</span>
+                </SettingsRow>
+                <SettingsRow label="Cooldown (seconds)" description="At most one card in this time.">
+                    <div className="w-24">
                         <input
                             type="number"
+                            aria-label="Cooldown (seconds)"
                             min={0}
                             max={86400}
                             value={cooldownSeconds}
                             onChange={(e) => setDraft({ ...draft, cooldownSeconds: Math.max(0, Number(e.target.value) || 0) })}
-                            className={input}
+                            className={inputClass}
                         />
-                        <p className="text-[11px] text-text-tertiary leading-snug">At most one card in this time.</p>
                     </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <button
-                        onClick={() => save.mutate()}
-                        disabled={save.isPending}
-                        className={primaryButton}
-                    >
-                        {showSaved ? 'Saved!' : 'Save proactive help settings'}
-                    </button>
-                    <button
-                        onClick={() => test.mutate()}
-                        disabled={test.isPending}
-                        className={secondaryButton}
-                    >
-                        {test.isPending ? 'Testing…' : 'Test decision model'}
-                    </button>
-                    {statusLine && (
-                        <p className={`text-[11px] sm:pl-1 ${status.data?.state === 'unavailable' ? 'text-state-danger' : 'text-text-tertiary'}`}>{statusLine}</p>
-                    )}
-                </div>
-                {(test.isError || test.data) && (
-                    <div className="rounded-lg border border-border-subtle bg-bg-input/50 px-3 py-2">
-                        {test.isError ? (
-                            <p className="text-[11px] text-state-danger">{(test.error as Error).message}</p>
-                        ) : test.data?.success ? (
-                            <p className="text-xs text-text-primary">
-                                It decided help is {percent(test.data.help)} likely, kind: {test.data.kind?.replace('_', ' ')}{test.data.latencyMs === undefined ? '.' : `, in ${test.data.latencyMs} ms. Live use allows 2 s: ${test.data.latencyMs > 2000 ? 'this reply would have been too slow live.' : 'this reply is fast enough live.'}`}
-                                {test.data.help !== undefined && ` The help score is ${test.data.help < threshold ? 'below' : 'at or above'} the ${percent(threshold)} threshold.`}
-                                {' Mode, help kind, staleness, cooldown and card drafting also determine whether a card appears.'}
-                            </p>
-                        ) : (
-                            <p className="text-[11px] text-state-danger">{test.data?.error}</p>
-                        )}
-                    </div>
-                )}
-                {save.error ? <p className="text-[11px] text-state-danger">{(save.error as Error).message}</p> : null}
-
-                <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                        <label className="text-xs font-medium text-text-secondary block">Latest decisions</label>
-                        <button onClick={() => void refreshAll()} className={secondaryButton}>
-                            Refresh
+                </SettingsRow>
+                <div className={blockClass}>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            onClick={() => save.mutate()}
+                            disabled={save.isPending}
+                            className={primaryButton}
+                        >
+                            {showSaved ? 'Saved!' : 'Save proactive help settings'}
+                        </button>
+                        <button
+                            onClick={() => test.mutate()}
+                            disabled={test.isPending}
+                            className={secondaryButton}
+                        >
+                            {test.isPending ? 'Testing…' : 'Test decision model'}
                         </button>
                     </div>
+                    {(test.isError || test.data) && (
+                        <div className="text-xs text-text-primary break-words">
+                            {test.isError ? (
+                                <p><StatusWord status="Not working" /> {(test.error as Error).message}</p>
+                            ) : test.data?.success ? (
+                                <p>
+                                    <StatusWord status="Ready" /> It decided help is {percent(test.data.help)} likely, kind: {test.data.kind?.replace('_', ' ')}{test.data.latencyMs === undefined ? '.' : `, in ${test.data.latencyMs} ms. Live use allows 2 s: ${test.data.latencyMs > 2000 ? 'this reply would have been too slow live.' : 'this reply is fast enough live.'}`}
+                                    {test.data.help !== undefined && ` The help score is ${test.data.help < threshold ? 'below' : 'at or above'} the ${percent(threshold)} threshold.`}
+                                    {' Mode, help kind, staleness, cooldown and card drafting also determine whether a card appears.'}
+                                </p>
+                            ) : (
+                                <p><StatusWord status="Not working" /> {test.data?.error}</p>
+                            )}
+                        </div>
+                    )}
+                    {save.error ? <p className="text-xs text-text-primary break-words"><StatusWord status="Not working" /> {(save.error as Error).message}</p> : null}
+                </div>
+            </SettingsSection>
+
+            <SettingsSection title="Latest decisions">
+                <div className={blockClass}>
+                    <button onClick={() => void refreshAll()} className={secondaryButton}>
+                        Refresh
+                    </button>
                     {decisions.length === 0 ? (
-                        <p className="text-[11px] text-text-tertiary">No decisions yet. They appear here during a meeting.</p>
+                        <p className="text-xs text-text-secondary">No decisions yet. They appear here during a meeting.</p>
                     ) : (
-                        <div className="overflow-x-auto rounded-lg border border-border-subtle">
+                        <div className="overflow-x-auto rounded-lg border border-outline-variant">
                             <table className="w-full text-[11px] text-text-secondary">
-                                <thead className="text-text-tertiary text-left">
+                                <thead className="text-left text-text-secondary">
                                     <tr>
                                         <th className="px-2 py-1.5 font-medium">Time</th>
                                         <th className="px-2 py-1.5 font-medium">Help</th>
@@ -187,7 +180,7 @@ const ProactiveHelpSettings = ({ onOpenProviders }: { onOpenProviders: () => voi
                                 </thead>
                                 <tbody>
                                     {decisions.map((decision) => (
-                                        <tr key={`${decision.segmentId}-${decision.revision}-${decision.time}`} className="border-t border-border-subtle">
+                                        <tr key={`${decision.segmentId}-${decision.revision}-${decision.time}`} className="border-t border-outline-variant">
                                             <td className="px-2 py-1.5 whitespace-nowrap">{new Date(decision.time).toLocaleTimeString()}</td>
                                             <td className="px-2 py-1.5">{percent(decision.help)}</td>
                                             <td className="px-2 py-1.5">{decision.kind ? decision.kind.replace('_', ' ') : '–'}</td>
@@ -200,7 +193,7 @@ const ProactiveHelpSettings = ({ onOpenProviders }: { onOpenProviders: () => voi
                         </div>
                     )}
                 </div>
-            </div>
+            </SettingsSection>
         </div>
     );
 };

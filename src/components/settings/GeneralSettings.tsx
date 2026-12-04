@@ -4,7 +4,6 @@ import { useMainEvent } from '../../hooks/useMainEvent';
 import { useLocalStorageValue } from '../../hooks/useLocalStorageValue';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { UpdatesCard } from '../UpdatesCard';
-import { SupportCard } from '../SupportCard';
 import { primaryButton, selectClass } from './buttonStyles';
 import { SettingsRow, SettingsSection, StatusWord, Switch } from './controls';
 import {
@@ -171,10 +170,11 @@ export function renderGeneralSettings(state: ReturnType<typeof useGeneralSetting
                         }}
                     />
                 </SettingsRow>
-                <SettingsRow label="Overlay opacity" description="Lowering this makes the panel only slightly more transparent; an opacity floor keeps text behind it hidden.">
+                <SettingsRow label="Overlay opacity" description={<span id="overlay-opacity-description">Lowering this makes the panel only slightly more transparent; an opacity floor keeps text behind it hidden.</span>}>
                     <input
                         id="overlay-opacity"
                         aria-label="Overlay opacity"
+                        aria-describedby="overlay-opacity-description"
                         type="range"
                         min={OVERLAY_OPACITY_MIN}
                         max={1.0}
@@ -227,8 +227,6 @@ export function renderGeneralSettings(state: ReturnType<typeof useGeneralSetting
             </SettingsSection>
 
             <UpdatesCard />
-
-            <SupportCard />
         </div>
     );
 }
