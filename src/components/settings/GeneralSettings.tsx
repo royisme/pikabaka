@@ -5,8 +5,9 @@ import { useLocalStorageValue } from '../../hooks/useLocalStorageValue';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { UpdatesCard } from '../UpdatesCard';
 import { SupportCard } from '../SupportCard';
-import { primaryButton, selectClass } from './buttonStyles';
-import { SettingsRow, SettingsSection, StatusWord, Switch } from './controls';
+import { selectClass } from './buttonStyles';
+import { SettingsRow, SettingsSection, Switch } from './controls';
+import { GetReady } from './GetReady';
 import {
     clampOverlayOpacity,
     OVERLAY_OPACITY_MIN,
@@ -40,8 +41,6 @@ export function useGeneralSettings(isOpen: boolean) {
         }, enabled: isOpen && !!window.electronAPI?.getThemeMode });
 
     const { data: verboseLogging = false } = useQuery<boolean>({ queryKey: ['settings', 'verbose-logging'], queryFn: () => window.electronAPI?.getVerboseLogging?.() ?? Promise.resolve(false), enabled: isOpen && !!window.electronAPI?.getVerboseLogging });
-
-    const { data: permissionStatus = null } = useQuery<{ microphone: string; screen: string } | null>({ queryKey: ['settings', 'permission-status'], queryFn: () => window.electronAPI?.getPermissionStatus?.() ?? Promise.resolve(null), enabled: isOpen && !!window.electronAPI?.getPermissionStatus });
 
     const [storedTranscript, setStoredTranscript] = useLocalStorageValue('pika_them_transcript');
     const showTranscript = storedTranscript !== 'false';
@@ -97,7 +96,6 @@ export function useGeneralSettings(isOpen: boolean) {
         openOnLogin,
         themeMode,
         verboseLogging,
-        permissionStatus,
         queryClient,
         storedTranscript,
         setStoredTranscript,
@@ -115,7 +113,6 @@ export function renderGeneralSettings(state: ReturnType<typeof useGeneralSetting
         openOnLogin,
         themeMode,
         verboseLogging,
-        permissionStatus,
         queryClient,
         setStoredTranscript,
         showTranscript,
@@ -126,26 +123,7 @@ export function renderGeneralSettings(state: ReturnType<typeof useGeneralSetting
 
     return (
         <div className="space-y-5 animated fadeIn pb-10">
-            {permissionStatus && (
-                <SettingsSection title="Ready for a meeting">
-                    {([
-                        { key: 'microphone' as const, label: 'Microphone', description: 'Hears what you say.' },
-                        { key: 'screen' as const, label: 'Screen recording', description: 'Lets Pika capture screenshots of your screen.' },
-                    ]).map(({ key, label, description }) => {
-                        const granted = permissionStatus[key] === 'granted';
-                        return (
-                            <SettingsRow key={key} label={label} description={description}>
-                                <StatusWord status={granted ? 'Ready' : 'Not allowed'} />
-                                {!granted && (
-                                    <button type="button" aria-label={`Allow ${label}`} onClick={() => window.electronAPI?.openPrivacySettings(key)} className={primaryButton}>
-                                        Allow…
-                                    </button>
-                                )}
-                            </SettingsRow>
-                        );
-                    })}
-                </SettingsSection>
-            )}
+            <GetReady />
 
             <SettingsSection title="Overlay">
                 <SettingsRow

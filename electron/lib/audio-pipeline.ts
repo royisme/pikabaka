@@ -205,6 +205,7 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
       });
     }
 
+    if (trimmed) state.lastSpeechError = null;
     if (speaker === 'them') {
       if (trimmed) {
         state.lastThemTranscriptAt = Date.now();
@@ -216,6 +217,7 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
   stt.on('error', (err: Error) => {
     console.error(`[Main] STT (${speaker}) Error:`, err);
     state.lastAudioPipelineError = `[${speaker}] ${err.message || 'STT error'}`;
+    state.lastSpeechError = err.message || 'The speech service reported an error';
   });
 
   return stt;
@@ -421,6 +423,7 @@ export function getNativeAudioStatus(appState: AppState): {
   lastSystemAudioChunkAt: number | null;
   lastThemTranscriptAt: number | null;
   lastError: string | null;
+  lastSpeechError: string | null;
 } {
   const state = appState;
   const now = Date.now();
@@ -437,6 +440,7 @@ export function getNativeAudioStatus(appState: AppState): {
     lastSystemAudioChunkAt: state.lastSystemAudioChunkAt,
     lastThemTranscriptAt: state.lastThemTranscriptAt,
     lastError: state.lastAudioPipelineError,
+    lastSpeechError: state.lastSpeechError,
   };
 }
 
@@ -509,6 +513,7 @@ export async function reconfigureAudio(appState: AppState, inputDeviceId?: strin
  */
 export async function reconfigureSttProvider(appState: AppState): Promise<void> {
   console.log('[Main] Reconfiguring STT Provider...');
+  appState.lastSpeechError = null;
 
   // RC-01 fix: pause audio captures FIRST so their EventEmitter queues drain
   // before we null-out the STT instances. Without this, buffered 'data' events
