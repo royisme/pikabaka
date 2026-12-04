@@ -309,6 +309,8 @@ export class AppState {
   public lastSystemAudioChunkAt: number | null = null;
   public lastThemTranscriptAt: number | null = null;
   public lastAudioPipelineError: string | null = null;
+  // The last error a speech service reported. It outlives a meeting so Get Ready can name it; a transcript, a new meeting or another service or model clears it.
+  public lastSpeechError: string | null = null;
   // The microphone hears the speakers: lines that repeat the other party's stream are dropped. Created on first use.
   public echoFilter: EchoFilter | null = null;
   // The text Pika just spoke as the interpreter: a Them line that repeats it is Pika's own voice in the system audio.
@@ -382,6 +384,7 @@ export class AppState {
     lastSystemAudioChunkAt: number | null;
     lastThemTranscriptAt: number | null;
     lastError: string | null;
+    lastSpeechError: string | null;
   } {
     return getNativeAudioStatusFn(this)
   }
@@ -405,6 +408,7 @@ export class AppState {
     this.lastSystemAudioChunkAt = null;
     this.lastThemTranscriptAt = null;
     this.lastAudioPipelineError = null;
+    this.lastSpeechError = null;
     this.broadcastMeetingState();
     if (metadata) {
       this.intelligenceManager.setMeetingMetadata(metadata);

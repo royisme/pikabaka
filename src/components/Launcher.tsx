@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import MeetingDetails from './MeetingDetails';
 import GlobalChatOverlay from './GlobalChatOverlay';
 import LauncherHeader from './launcher/LauncherHeader';
+import { GetReadyLine } from './settings/GetReady';
 import MeetingHistorySection from './launcher/MeetingHistorySection';
 import { TimeFilters, ResultsLine, type TimeFilter } from './launcher/SearchToolbar';
 import { generateMeetingPDF } from '../utils/pdfGenerator';
@@ -194,6 +195,7 @@ const Launcher: React.FC<LauncherProps> = ({
                                         <h1 className="font-sans text-2xl font-bold text-text-primary">My Pika</h1>
                                         <TimeFilters filter={filter} onFilterChange={setFilter} className="ml-auto" />
                                     </div>
+                                    <GetReadyLine onOpen={() => onOpenSettings('general')} />
                                     <ResultsLine query={query} onClear={() => setQuery('')} />
                                     <AnimatePresence>
                                         {ollamaPullStatus !== 'idle' && (

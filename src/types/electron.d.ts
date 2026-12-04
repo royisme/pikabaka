@@ -179,6 +179,7 @@ export interface ElectronAPI {
     lastSystemAudioChunkAt: number | null;
     lastThemTranscriptAt: number | null;
     lastError: string | null;
+    lastSpeechError: string | null;
   }>
 
   // Intelligence Mode IPC
