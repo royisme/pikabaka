@@ -14,8 +14,9 @@ interface LauncherHeaderProps {
     onOpenSettings: () => void;
     isMeetingActive: boolean;
     onStartPika: () => void;
-    onAIQuery: (query: string) => void;
-    onLiteralSearch: (query: string) => void;
+    query: string;
+    onQueryChange: (query: string) => void;
+    onAsk: (query: string) => void;
     onOpenMeetingId: (meetingId: string) => void;
 }
 
@@ -28,8 +29,9 @@ const LauncherHeader: React.FC<LauncherHeaderProps> = ({
     onOpenSettings,
     isMeetingActive,
     onStartPika,
-    onAIQuery,
-    onLiteralSearch,
+    query,
+    onQueryChange,
+    onAsk,
     onOpenMeetingId,
 }) => (
     <header className="drag-region relative z-sticky flex h-10 w-full shrink-0 select-none items-center justify-between border-b border-border-subtle bg-bg-secondary pl-0">
@@ -43,7 +45,7 @@ const LauncherHeader: React.FC<LauncherHeaderProps> = ({
             </button>
         </div>
 
-        <TopSearchPill meetings={meetings} onAIQuery={onAIQuery} onLiteralSearch={onLiteralSearch} onOpenMeeting={onOpenMeetingId} />
+        <TopSearchPill meetings={meetings} query={query} onQueryChange={onQueryChange} filtersList={!selectedMeeting} onAsk={onAsk} onOpenMeeting={onOpenMeetingId} />
 
         <div className={`no-drag flex shrink-0 items-center gap-2 ${isMac ? 'mr-1' : ''}`}>
             <button

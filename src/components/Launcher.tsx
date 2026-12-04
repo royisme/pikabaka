@@ -6,7 +6,7 @@ import MeetingDetails from './MeetingDetails';
 import GlobalChatOverlay from './GlobalChatOverlay';
 import LauncherHeader from './launcher/LauncherHeader';
 import MeetingHistorySection from './launcher/MeetingHistorySection';
-import SearchToolbar, { TimeFilters, type TimeFilter } from './launcher/SearchToolbar';
+import { TimeFilters, ResultsLine, type TimeFilter } from './launcher/SearchToolbar';
 import { generateMeetingPDF } from '../utils/pdfGenerator';
 import { useShortcuts } from '../hooks/useShortcuts';
 import { useMainEvent } from '../hooks/useMainEvent';
@@ -37,7 +37,9 @@ const Launcher: React.FC<LauncherProps> = ({
 
     const [selectedMeeting, setSelectedMeeting] = useState<Meeting | null>(null);
     const [forwardMeeting, setForwardMeeting] = useState<Meeting | null>(null);
+    // The top field filters the list on the list page; on a record page it has its own text, so the filter survives a visit.
     const [query, setQuery] = useState('');
+    const [detailQuery, setDetailQuery] = useState('');
     const [filter, setFilter] = useState<TimeFilter>('all');
     const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
     const [menuEntered, setMenuEntered] = useState(false);
@@ -164,12 +166,10 @@ const Launcher: React.FC<LauncherProps> = ({
                         onStartMeeting();
                     }
                 }}
-                onAIQuery={(query) => {
-                    setSubmittedGlobalQuery(query);
-                    updateGlobalChatOpen(true);
-                }}
-                onLiteralSearch={(query) => {
-                    setSubmittedGlobalQuery(query);
+                query={selectedMeeting ? detailQuery : query}
+                onQueryChange={selectedMeeting ? setDetailQuery : setQuery}
+                onAsk={(text) => {
+                    setSubmittedGlobalQuery(text);
                     updateGlobalChatOpen(true);
                 }}
                 onOpenMeetingId={(meetingId) => {
@@ -192,9 +192,9 @@ const Launcher: React.FC<LauncherProps> = ({
                                 <div className="mx-auto max-w-4xl">
                                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                                         <h1 className="font-sans text-2xl font-bold text-text-primary">My Pika</h1>
-                                        <SearchToolbar query={query} onQueryChange={setQuery} className="ml-auto min-w-0 max-w-xs flex-1 basis-56" />
-                                        <TimeFilters filter={filter} onFilterChange={setFilter} />
+                                        <TimeFilters filter={filter} onFilterChange={setFilter} className="ml-auto" />
                                     </div>
+                                    <ResultsLine query={query} onClear={() => setQuery('')} />
                                     <AnimatePresence>
                                         {ollamaPullStatus !== 'idle' && (
                                             <motion.div initial={{ opacity: 0, scale: 0.95, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 8 }} className="mx-auto mt-3 flex w-fit items-center gap-2 rounded-full border border-border-subtle bg-bg-elevated/80 px-4 py-2 shadow-sm backdrop-blur-xl">
