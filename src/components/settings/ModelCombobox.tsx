@@ -7,8 +7,12 @@ interface ModelComboboxProps {
     options: string[];
     placeholder?: string;
     disabled?: boolean;
+    /** Replaces the field's default look (a taller one that fills a form column). */
+    className?: string;
     onChange: (value: string) => void;
     onSelect?: (value: string) => void;
+    /** Called with the typed text when focus leaves the field. */
+    onBlur?: (value: string) => void;
 }
 
 const MAX_LIST_HEIGHT = 240;
@@ -19,7 +23,7 @@ const EDGE = 12;
  * typed; the list filters as you type, scrolls inside a fixed maximum height, and opens upward when
  * there is more room above the field than below, so it never runs off the window.
  */
-const ModelCombobox: React.FC<ModelComboboxProps> = ({ id, value, options, placeholder, disabled, onChange, onSelect }) => {
+const ModelCombobox: React.FC<ModelComboboxProps> = ({ id, value, options, placeholder, disabled, className, onChange, onSelect, onBlur }) => {
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(-1);
     const [place, setPlace] = useState<{ top: number; left: number; width: number; maxHeight: number; up: boolean } | null>(null);
@@ -115,9 +119,9 @@ const ModelCombobox: React.FC<ModelComboboxProps> = ({ id, value, options, place
                 onClick={() => hasList && openList()}
                 // Leaving the field closes the list: no document listener is needed. A press inside the list
                 // does not take focus away from the field (see the list's onMouseDown), so scrolling it is safe.
-                onBlur={() => setOpen(false)}
+                onBlur={() => { setOpen(false); onBlur?.(value); }}
                 onKeyDown={onKeyDown}
-                className="min-w-0 w-full h-11 bg-bg-input border border-border-subtle rounded-lg px-3 text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:border-accent-primary transition-colors"
+                className={className ?? 'min-w-0 w-full h-11 bg-bg-input border border-border-subtle rounded-lg px-3 text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:border-accent-primary transition-colors'}
             />
             {open && hasList && place && createPortal(
                 <ul

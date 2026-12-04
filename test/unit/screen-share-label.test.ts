@@ -85,7 +85,7 @@ function host(page: Page, initial: boolean, theme: 'light' | 'dark') {
     return {
         calls, draw,
         html: () => renderToStaticMarkup(React.createElement(QueryClientProvider, { client }, draw())),
-        control: () => elements(draw()).find(element => element.props['aria-label'] === label),
+        control: () => elements(draw()).find(element => element.props.label === label && 'checked' in element.props),
         settle: async () => { draw(); await new Promise(resolve => setImmediate(resolve)); },
         unmount: () => { unsubscribes.forEach(unsubscribe => unsubscribe()); queries.forEach(query => query.destroy()); client.clear(); },
     };
@@ -111,22 +111,20 @@ for (const page of ['SettingsWindow', 'Launcher'] as const) {
                 t.match(text, description, 'Settings explains the request and its limits');
                 t.match(text, 'ScreenCaptureKit');
                 t.match(text, 'Linux');
-                t.match(view.html(), /<h3\b[^>]*>Hide from screen share<\/h3>/, 'heading is static');
             } else {
                 t.notMatch(text, 'ScreenCaptureKit', 'the long explanation stays in Settings');
             }
             const control = view.control();
             t.ok(control, 'control has the new accessible name');
             if (!control) return;
-            t.equal(control.type, 'button', 'native button provides keyboard activation');
-            t.equal(control.props.type, 'button');
-            t.equal(control.props.role, 'switch');
-            t.equal(control.props['aria-pressed'], initial, 'reflects the fetched state');
-            t.equal(control.props['aria-checked'], initial, 'switch semantics match the state');
+            // The switch is a native button with switch semantics, named by the same label the row shows.
+            const rendered = () => view.html().match(/<button type="button" role="switch" aria-checked="(true|false)" aria-label="Hide from screen share"/)?.[1];
+            t.equal(rendered(), String(initial), 'reflects the fetched state');
+            t.equal(control.props.checked, initial);
             for (const next of [!initial, initial]) {
-                (view.control()!.props.onClick as () => void)();
-                t.equal(view.control()!.props['aria-pressed'], next, 'pressed state follows the toggle');
-                t.equal(view.control()!.props['aria-checked'], next);
+                (view.control()!.props.onChange as (next: boolean) => void)(next);
+                t.equal(view.control()!.props.checked, next, 'checked state follows the toggle');
+                t.equal(rendered(), String(next), 'switch semantics match the state');
                 t.match(visibleText(view.html()), label, 'name stays the same in both states');
             }
             t.same(view.calls, [!initial, initial], 'both toggles call the existing setter with the new state');

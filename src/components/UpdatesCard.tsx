@@ -4,6 +4,7 @@ import packageJson from '../../package.json';
 import { useMainEvent } from '../hooks/useMainEvent';
 import { describeUpdateError } from '../lib/updateError';
 import { primaryButton, secondaryButton } from './settings/buttonStyles';
+import { SettingsRow, SettingsSection, Switch } from './settings/controls';
 
 type UpdateStatus =
     | { kind: 'idle' | 'checking' | 'uptodate' }
@@ -74,7 +75,7 @@ export const UpdatesCard: React.FC = () => {
         : status.kind === 'error' ? describeUpdateError(status.message).summary
         : 'Not checked yet';
     const errorDetail = status.kind === 'error' ? describeUpdateError(status.message).detail : null;
-    const actionLabel = ready ? 'Restart & Install' : status.kind === 'checking' ? 'Checking…' : status.kind === 'downloading' ? 'Downloading…' : 'Check Now';
+    const actionLabel = ready ? 'Restart & Install' : status.kind === 'checking' ? 'Checking…' : status.kind === 'downloading' ? 'Downloading…' : 'Check for Updates';
 
     const showError = (error: unknown) => {
         setEventStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
@@ -104,51 +105,31 @@ export const UpdatesCard: React.FC = () => {
     };
 
     return (
-        <section className="rounded-xl border border-border-subtle bg-bg-item-surface p-6">
-            <h5 className="text-sm font-semibold text-text-primary mb-5">Updates</h5>
-            <div className="flex items-center justify-between gap-4 text-xs mb-4">
-                <span className="text-text-secondary">Current version</span>
-                <span className="font-mono text-text-primary">v{packageJson.version}</span>
-            </div>
-            <div className="flex items-center justify-between gap-4 text-xs">
-                <span id="auto-check-updates-label" className="text-text-primary">Automatically check for updates</span>
-                <button
-                    type="button"
-                    role="switch"
-                    aria-checked={autoCheck}
-                    aria-labelledby="auto-check-updates-label"
-                    onClick={toggleAutoCheck}
-                    className={`w-11 h-6 shrink-0 rounded-full relative transition-colors ${autoCheck ? 'bg-accent-primary' : 'bg-bg-toggle-switch border border-border-muted'}`}
-                >
-                    <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${autoCheck ? 'translate-x-5' : 'translate-x-0'}`} />
-                </button>
-            </div>
-            <div className="border-t border-border-subtle mt-5" />
-            <div className="h-16 flex items-center justify-between gap-4">
-                <div className="min-w-0 flex items-start gap-2" role="status">
-                    {status.kind === 'uptodate' && <span aria-hidden="true" className="mt-[5px] w-2 h-2 shrink-0 rounded-full bg-state-success" />}
-                    {ready && <span aria-hidden="true" className="mt-[5px] w-2 h-2 shrink-0 rounded-full bg-accent-primary" />}
-                    {status.kind === 'error' && <span aria-hidden="true" className="text-xs leading-snug text-state-danger shrink-0">✕</span>}
-                    <div className="min-w-0">
-                        <p className={`text-xs leading-snug ${status.kind === 'idle' ? 'text-text-secondary' : 'text-text-primary'}`}>{statusText}</p>
+        <SettingsSection>
+            <SettingsRow
+                label={`Pika v${packageJson.version}`}
+                description={
+                    <div role="status" className="space-y-0.5">
+                        <p className={status.kind === 'error' ? 'text-text-primary' : undefined}>{status.kind === 'error' && <span aria-hidden="true">✕ </span>}{statusText}</p>
                         {errorDetail && (
-                            <p className="text-[11px] text-text-tertiary truncate mt-1" title={status.kind === 'error' ? status.message : undefined}>{errorDetail}</p>
+                            <p className="text-[11px] text-text-tertiary truncate" title={status.kind === 'error' ? status.message : undefined}>{errorDetail}</p>
                         )}
+                        <p className="text-[11px] text-text-tertiary">Last checked: {lastCheckedAt == null ? 'Never' : relativeTime(lastCheckedAt, now)}</p>
                     </div>
-                </div>
+                }
+            >
                 <button
                     type="button"
                     onClick={handleAction}
                     disabled={busy}
-                    className={`${ready ? primaryButton : secondaryButton} shrink-0`}
+                    className={ready ? primaryButton : secondaryButton}
                 >
                     {actionLabel}
                 </button>
-            </div>
-            <div className="flex items-center justify-between gap-4 text-[11px] text-text-tertiary">
-                <span>Last checked</span>
-                <span>{lastCheckedAt == null ? 'Never' : relativeTime(lastCheckedAt, now)}</span>
-            </div>
-        </section>
+            </SettingsRow>
+            <SettingsRow label="Automatically check for updates">
+                <Switch label="Automatically check for updates" checked={autoCheck} onChange={toggleAutoCheck} />
+            </SettingsRow>
+        </SettingsSection>
     );
 };
