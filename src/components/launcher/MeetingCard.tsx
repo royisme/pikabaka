@@ -1,6 +1,7 @@
-import React from 'react';
-import { Clock, Download, FileAudio, FileText, MoreHorizontal, RefreshCw, Trash2, Users } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Download, FileAudio, FileText, MoreHorizontal, RefreshCw, Trash2 } from 'lucide-react';
+import { summaryLine } from '../../lib/summaryLine';
 import type { Meeting } from '../Launcher';
 
 interface MeetingCardProps {
@@ -14,21 +15,6 @@ interface MeetingCardProps {
     onMenuEnteredChange: (entered: boolean) => void;
     style?: React.CSSProperties;
 }
-
-const getParticipantsCount = (meeting: Meeting): number | null => {
-    const raw = (meeting as Meeting & { participants?: unknown; participantCount?: unknown }).participants;
-    const explicitCount = (meeting as Meeting & { participantCount?: unknown }).participantCount;
-
-    if (Array.isArray(raw)) return raw.length;
-    if (typeof explicitCount === 'number') return explicitCount;
-    return null;
-};
-
-const getSummaryPreview = (summary?: string) => {
-    if (!summary?.trim()) return 'No AI summary yet.';
-    const firstSentence = summary.trim().split(/(?<=[.!?])\s+/)[0] || summary.trim();
-    return firstSentence.length > 150 ? `${firstSentence.slice(0, 147).trim()}...` : firstSentence;
-};
 
 const formatTime = (dateStr: string) => {
     if (dateStr === 'Today') return 'Just now';
@@ -56,15 +42,17 @@ const MeetingCard: React.FC<MeetingCardProps> = ({
     style,
 }) => {
     const isProcessing = meeting.title === 'Processing...';
-    const participantCount = getParticipantsCount(meeting);
     const hasTranscript = Boolean(meeting.transcript?.length);
     const hasSummary = Boolean(meeting.summary?.trim());
     const isMenuOpen = activeMenuId === meeting.id;
+    // The list payload keeps the placeholder in `summary`; the real text is the detailed overview.
+    const line = summaryLine(meeting.detailedSummary?.overview);
+    // The menu is placed under the button that opened it, in a portal: a 56px row must not clip it.
+    const [menuAnchor, setMenuAnchor] = useState<DOMRect | null>(null);
 
     return (
-        <div style={style} className={style ? 'px-1 pb-3' : undefined}>
-            <motion.article
-                layoutId={`meeting-${meeting.id}`}
+        <div style={style} className="border-b border-border-muted">
+            <article
                 tabIndex={0}
                 role="button"
                 aria-label={`Open meeting ${meeting.title}`}
@@ -75,97 +63,71 @@ const MeetingCard: React.FC<MeetingCardProps> = ({
                         onOpen(meeting);
                     }
                 }}
-                whileHover={{ y: -1 }}
-                transition={{ duration: 0.16, ease: 'easeOut' }}
-                className="group relative cursor-pointer rounded-2xl border border-border-subtle bg-bg-elevated/70 p-4 shadow-sm outline-none transition-colors hover:border-border-muted hover:bg-bg-elevated focus:border-accent-primary/50 focus:ring-2 focus:ring-accent-primary/20"
+                className="group flex h-full cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-bg-elevated focus:bg-bg-elevated"
             >
-                <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                            {isProcessing && <RefreshCw size={14} className="shrink-0 animate-spin text-state-info" />}
-                            <h4 className={`truncate text-base font-semibold ${isProcessing ? 'italic text-state-info' : 'text-text-primary'}`}>
-                                {meeting.title || 'Untitled meeting'}
-                            </h4>
-                        </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
-                            <span className="inline-flex items-center gap-1">
-                                <Clock size={13} />
-                                {formatTime(meeting.date)}
-                            </span>
-                            <span>{formatDuration(meeting.duration)}</span>
-                            {participantCount !== null && (
-                                <span className="inline-flex items-center gap-1">
-                                    <Users size={13} />
-                                    {participantCount}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 pr-8 text-text-tertiary">
-                        <span title={hasTranscript ? 'Transcript ready' : 'Transcript unavailable'} className={hasTranscript ? 'text-state-success' : ''}>
-                            <FileText size={15} />
-                        </span>
-                        <span title={hasSummary ? 'AI summary ready' : 'Recording or summary pending'} className={hasSummary ? 'text-accent-primary' : ''}>
-                            <FileAudio size={15} />
-                        </span>
-                    </div>
+                <div className="min-w-0 flex-1">
+                    <h4 className={`flex items-center gap-2 truncate text-[15px] font-semibold leading-5 ${isProcessing ? 'italic text-state-info' : 'text-text-primary'}`}>
+                        {isProcessing && <RefreshCw size={13} className="shrink-0 animate-spin" />}
+                        {meeting.title || 'Untitled meeting'}
+                    </h4>
+                    <p className="mt-0.5 truncate text-[13px] leading-5 text-text-secondary">
+                        <span className="tabular-nums text-text-tertiary">{formatTime(meeting.date)} · {formatDuration(meeting.duration)}</span>
+                        {line && <span className="ml-2">{line}</span>}
+                    </p>
                 </div>
 
-                <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-text-secondary">
-                    {isProcessing ? 'Finalizing transcript and AI summary...' : getSummaryPreview(meeting.summary)}
-                </p>
-
-                <div className="absolute right-3 top-3">
+                <div className={`flex shrink-0 items-center gap-1 transition-opacity ${isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
+                    <span title={hasTranscript ? 'Transcript ready' : 'Transcript unavailable'} className={hasTranscript ? 'text-state-success' : 'text-text-tertiary'}>
+                        <FileText size={14} />
+                    </span>
+                    <span title={hasSummary ? 'AI summary ready' : 'Recording or summary pending'} className={hasSummary ? 'text-accent-primary' : 'text-text-tertiary'}>
+                        <FileAudio size={14} />
+                    </span>
                     <button
                         type="button"
-                        className="rounded-full p-1.5 text-text-tertiary opacity-0 transition-all hover:bg-bg-input hover:text-text-primary group-hover:opacity-100 focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
+                        className="rounded-md p-1 text-text-tertiary hover:bg-bg-input hover:text-text-primary"
                         aria-label={`Open actions for ${meeting.title}`}
+                        aria-expanded={isMenuOpen}
                         onClick={(event) => {
                             event.stopPropagation();
+                            setMenuAnchor(event.currentTarget.getBoundingClientRect());
                             onMenuToggle(isMenuOpen ? null : meeting.id);
                         }}
                     >
                         <MoreHorizontal size={16} />
                     </button>
                 </div>
+            </article>
 
-                <AnimatePresence>
-                    {isMenuOpen && (
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.96, y: 6 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.96, y: 4 }}
-                            transition={{ duration: 0.1 }}
-                            className="absolute right-3 top-10 z-50 w-28 overflow-hidden rounded-xl border border-border-subtle bg-bg-elevated shadow-xl"
-                            onClick={(event) => event.stopPropagation()}
-                            onMouseEnter={() => onMenuEnteredChange(true)}
-                            onMouseLeave={() => {
-                                if (menuEntered) onMenuToggle(null);
-                            }}
-                        >
-                            <div className="flex flex-col gap-1 p-1">
-                                <button
-                                    type="button"
-                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-text-primary transition-colors hover:bg-bg-input"
-                                    onClick={() => onExport(meeting)}
-                                >
-                                    <Download size={13} />
-                                    Export
-                                </button>
-                                <button
-                                    type="button"
-                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-state-danger transition-colors hover:bg-state-danger-soft"
-                                    onClick={() => onDelete(meeting)}
-                                >
-                                    <Trash2 size={13} />
-                                    Delete
-                                </button>
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-            </motion.article>
+            {isMenuOpen && menuAnchor && createPortal(
+                <div
+                    style={{ position: 'fixed', top: menuAnchor.bottom + 4, right: window.innerWidth - menuAnchor.right }}
+                    className="z-dropdown w-32 rounded-lg border border-border-muted bg-bg-elevated p-1 shadow-xl"
+                    onClick={(event) => event.stopPropagation()}
+                    onMouseEnter={() => onMenuEnteredChange(true)}
+                    onMouseLeave={() => {
+                        if (menuEntered) onMenuToggle(null);
+                    }}
+                >
+                    <button
+                        type="button"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-xs text-text-primary transition-colors hover:bg-bg-input"
+                        onClick={() => onExport(meeting)}
+                    >
+                        <Download size={13} />
+                        Export
+                    </button>
+                    <button
+                        type="button"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-xs text-state-danger transition-colors hover:bg-state-danger-soft"
+                        onClick={() => onDelete(meeting)}
+                    >
+                        <Trash2 size={13} />
+                        Delete
+                    </button>
+                </div>,
+                document.body,
+            )}
         </div>
     );
 };

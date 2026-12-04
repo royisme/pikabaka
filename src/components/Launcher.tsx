@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle, DownloadCloud, Ghost, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle, DownloadCloud } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import MeetingDetails from './MeetingDetails';
 import GlobalChatOverlay from './GlobalChatOverlay';
 import LauncherHeader from './launcher/LauncherHeader';
 import MeetingHistorySection from './launcher/MeetingHistorySection';
+import SearchToolbar, { TimeFilters, type TimeFilter } from './launcher/SearchToolbar';
 import { generateMeetingPDF } from '../utils/pdfGenerator';
 import { useShortcuts } from '../hooks/useShortcuts';
-import { useResolvedTheme } from '../hooks/useResolvedTheme';
 import { useMainEvent } from '../hooks/useMainEvent';
 import { useWindowEvent } from '../hooks/useWindowEvent';
 import type { Meeting } from '../../electron/db/types';
@@ -32,19 +32,18 @@ const Launcher: React.FC<LauncherProps> = ({
     const queryClient = useQueryClient();
     const { data: meetings = [], refetch: refetchMeetings } = useQuery<Meeting[]>({ queryKey: ['recent-meetings'], queryFn: () => window.electronAPI?.getRecentMeetings?.() ?? [] });
     const { data: undetectable = false } = useQuery<boolean>({ queryKey: ['undetectable'], queryFn: async () => (await window.electronAPI?.getUndetectable?.()) ?? false });
-    const isDetectable = !undetectable;
 
     const { data: isMeetingActive = false } = useQuery<boolean>({ queryKey: ['meeting-active'], queryFn: async () => (await window.electronAPI?.getMeetingActive?.()) ?? false });
 
     const [selectedMeeting, setSelectedMeeting] = useState<Meeting | null>(null);
     const [forwardMeeting, setForwardMeeting] = useState<Meeting | null>(null);
-    const [isRefreshing, setIsRefreshing] = useState(false);
+    const [query, setQuery] = useState('');
+    const [filter, setFilter] = useState<TimeFilter>('all');
     const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
     const [menuEntered, setMenuEntered] = useState(false);
     const [isGlobalChatOpen, setIsGlobalChatOpen] = useState(false);
     const [submittedGlobalQuery, setSubmittedGlobalQuery] = useState('');
     const { isShortcutPressed } = useShortcuts();
-    const isLight = useResolvedTheme() === 'light';
 
     const updateSelectedMeeting = (meeting: Meeting | null) => {
         setSelectedMeeting(meeting);
@@ -59,17 +58,6 @@ const Launcher: React.FC<LauncherProps> = ({
     const handleMenuToggle = (id: string | null) => {
         setActiveMenuId(id);
         setMenuEntered(false);
-    };
-
-    const handleRefresh = async () => {
-        setIsRefreshing(true);
-        try {
-            await refetchMeetings();
-        } catch (e) {
-            console.error('Refresh failed in handleRefresh:', e);
-        } finally {
-            setTimeout(() => setIsRefreshing(false), 500);
-        }
     };
 
     // External seed trigger on mount
@@ -116,11 +104,6 @@ const Launcher: React.FC<LauncherProps> = ({
     if (!window.electronAPI) {
         return <div className="p-10 text-white">Error: Electron API not initialized. Check preload script.</div>;
     }
-    const toggleDetectable = () => {
-        const nextDetectable = !isDetectable;
-        queryClient.setQueryData(['undetectable'], !nextDetectable);
-        window.electronAPI?.setUndetectable?.(!nextDetectable);
-    };
     const handleOpenMeeting = async (meeting: Meeting) => {
         setForwardMeeting(null);
         console.log('[Launcher] Opening meeting:', meeting.id);
@@ -155,6 +138,8 @@ const Launcher: React.FC<LauncherProps> = ({
     const handleBack = () => {
         setForwardMeeting(selectedMeeting);
         updateSelectedMeeting(null);
+        // A title renamed on the record page is not broadcast; pick it up on the way back.
+        void refetchMeetings();
     };
     const handleForward = () => {
         if (forwardMeeting) {
@@ -171,6 +156,14 @@ const Launcher: React.FC<LauncherProps> = ({
                 onBack={handleBack}
                 onForward={handleForward}
                 onOpenSettings={() => onOpenSettings()}
+                isMeetingActive={isMeetingActive}
+                onStartPika={() => {
+                    if (isMeetingActive) {
+                        window.electronAPI?.setWindowMode?.('overlay', true);
+                    } else {
+                        onStartMeeting();
+                    }
+                }}
                 onAIQuery={(query) => {
                     setSubmittedGlobalQuery(query);
                     updateGlobalChatOpen(true);
@@ -187,7 +180,7 @@ const Launcher: React.FC<LauncherProps> = ({
                 }}
             />
             <div className="relative flex flex-1 flex-col overflow-hidden">
-                {!isDetectable && <div className="pointer-events-none absolute inset-1 z-modal rounded-2xl border-2 border-dashed border-border-muted" />}
+                {undetectable && <div className="pointer-events-none absolute inset-1 z-modal rounded-2xl border-2 border-dashed border-border-muted" />}
                 <AnimatePresence mode="wait">
                     {selectedMeeting ? (
                         <motion.div key="details" className="flex-1 overflow-hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
@@ -195,51 +188,29 @@ const Launcher: React.FC<LauncherProps> = ({
                         </motion.div>
                     ) : (
                         <motion.div key="launcher" className="flex flex-1 flex-col overflow-hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
-                            <section className={`${isLight ? 'bg-bg-primary' : 'bg-bg-elevated'} shrink-0 border-b border-border-subtle px-8 py-6`}>
-                                <div className="mx-auto max-w-4xl space-y-5">
-                                    <div className="flex items-center justify-between gap-4">
-                                        <div className="flex items-center gap-4">
-                                            <h1 className="font-celeb-light text-3xl font-medium tracking-wide text-text-primary">My Pika</h1>
-                                            <button onClick={handleRefresh} disabled={isRefreshing} className={`rounded-full p-2 text-text-secondary transition-colors hover:bg-bg-input hover:text-text-primary ${isRefreshing ? 'animate-spin text-state-info' : ''}`} title="Refresh State" aria-label="Refresh meetings">
-                                                <RefreshCw size={18} />
-                                            </button>
-                                            <div className="flex min-w-36 shrink-0 items-center gap-3 rounded-full border border-border-muted bg-bg-elevated px-3 py-1.5">
-                                                <Ghost size={14} className="text-text-secondary" />
-                                                <span className="flex-1 whitespace-nowrap text-xs font-medium text-text-secondary">Hide from screen share</span>
-                                                <button type="button" role="switch" onClick={toggleDetectable} className={`relative h-4 w-8 shrink-0 rounded-full transition-colors ${!isDetectable ? 'bg-accent-primary' : 'bg-bg-toggle-switch'}`} aria-label="Hide from screen share" aria-pressed={!isDetectable} aria-checked={!isDetectable}>
-                                                    <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow-sm transition-all ${!isDetectable ? 'left-4' : 'left-0.5'}`} />
-                                                </button>
-                                            </div>
-                                        </div>
-                                        <div className="flex flex-1 justify-center">
-                                            <AnimatePresence>
-                                                {ollamaPullStatus !== 'idle' && (
-                                                    <motion.div initial={{ opacity: 0, scale: 0.95, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 8 }} className="flex items-center gap-2 rounded-full border border-border-subtle bg-bg-elevated/80 px-4 py-2 shadow-sm backdrop-blur-xl">
-                                                        {ollamaPullStatus === 'downloading' ? <DownloadCloud size={14} className="shrink-0 animate-pulse text-state-info" /> : ollamaPullStatus === 'complete' ? <CheckCircle size={14} className="shrink-0 text-state-success" /> : <AlertCircle size={14} className="shrink-0 text-state-danger" />}
-                                                        <div className="flex flex-col">
-                                                            <span className="whitespace-nowrap text-xs font-medium text-text-secondary">{ollamaPullStatus === 'downloading' ? `Setting up AI memory... ${ollamaPullPercent}%` : ollamaPullMessage}</span>
-                                                            {ollamaPullStatus === 'downloading' && <div className="mt-1 h-1 overflow-hidden rounded-full bg-bg-input"><div className="h-full rounded-full bg-state-info transition-all duration-300" style={{ width: `${ollamaPullPercent}%` }} /></div>}
-                                                        </div>
-                                                    </motion.div>
-                                                )}
-                                            </AnimatePresence>
-                                        </div>
-                                        <motion.button aria-keyshortcuts="Meta+1" onClick={() => {
-                                            if (isMeetingActive) {
-                                                window.electronAPI?.setWindowMode?.('overlay', true);
-                                            } else {
-                                                onStartMeeting();
-                                            }
-                                        }} whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.99 }} className={`flex shrink-0 items-center justify-center gap-3 rounded-full px-6 py-3 font-celeb text-xl font-medium text-on-primary shadow-lg ${isMeetingActive ? 'bg-secondary' : 'bg-primary'}`}>
-                                            {isMeetingActive && <span className="h-2.5 w-2.5 rounded-full bg-on-primary shadow-sm" />}
-                                            {isMeetingActive ? 'Meeting ongoing' : 'Start Pika'}
-                                        </motion.button>
+                            <section className="shrink-0 px-8 pb-2 pt-5">
+                                <div className="mx-auto max-w-4xl">
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                        <h1 className="font-sans text-2xl font-bold text-text-primary">My Pika</h1>
+                                        <SearchToolbar query={query} onQueryChange={setQuery} className="ml-auto min-w-0 max-w-xs flex-1 basis-56" />
+                                        <TimeFilters filter={filter} onFilterChange={setFilter} />
                                     </div>
+                                    <AnimatePresence>
+                                        {ollamaPullStatus !== 'idle' && (
+                                            <motion.div initial={{ opacity: 0, scale: 0.95, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 8 }} className="mx-auto mt-3 flex w-fit items-center gap-2 rounded-full border border-border-subtle bg-bg-elevated/80 px-4 py-2 shadow-sm backdrop-blur-xl">
+                                                {ollamaPullStatus === 'downloading' ? <DownloadCloud size={14} className="shrink-0 animate-pulse text-state-info" /> : ollamaPullStatus === 'complete' ? <CheckCircle size={14} className="shrink-0 text-state-success" /> : <AlertCircle size={14} className="shrink-0 text-state-danger" />}
+                                                <div className="flex flex-col">
+                                                    <span className="whitespace-nowrap text-xs font-medium text-text-secondary">{ollamaPullStatus === 'downloading' ? `Setting up AI memory... ${ollamaPullPercent}%` : ollamaPullMessage}</span>
+                                                    {ollamaPullStatus === 'downloading' && <div className="mt-1 h-1 overflow-hidden rounded-full bg-bg-input"><div className="h-full rounded-full bg-state-info transition-all duration-300" style={{ width: `${ollamaPullPercent}%` }} /></div>}
+                                                </div>
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
                                 </div>
                             </section>
                             <main className="custom-scrollbar flex-1 overflow-y-auto bg-bg-primary">
-                                <section className="min-h-full px-8 py-8">
-                                    <MeetingHistorySection meetings={meetings} onOpenMeeting={handleOpenMeeting} onExportMeeting={handleExportMeeting} onDeleteMeeting={handleDeleteMeeting} onStartMeeting={onStartMeeting} activeMenuId={activeMenuId} onMenuToggle={handleMenuToggle} menuEntered={menuEntered} onMenuEnteredChange={setMenuEntered} />
+                                <section className="px-8 pb-8">
+                                    <MeetingHistorySection meetings={meetings} query={query} filter={filter} onOpenMeeting={handleOpenMeeting} onExportMeeting={handleExportMeeting} onDeleteMeeting={handleDeleteMeeting} onStartMeeting={onStartMeeting} activeMenuId={activeMenuId} onMenuToggle={handleMenuToggle} menuEntered={menuEntered} onMenuEnteredChange={setMenuEntered} />
                                 </section>
                             </main>
                         </motion.div>

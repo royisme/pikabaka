@@ -93,14 +93,20 @@ function host(page: Page, initial: boolean, theme: 'light' | 'dark') {
 
 for (const page of ['SettingsOverlay', 'Launcher', 'SettingsPopup'] as const) {
     for (const theme of ['dark', 'light'] as const) {
-        t.test(`${page}, ${theme}: honest screen-share label and accessible two-way toggle`, async t => {
+        t.test(`${page}, ${theme}: ${page === 'Launcher' ? 'no screen-share switch' : 'honest screen-share label and accessible two-way toggle'}`, async t => {
             const initial = theme === 'light';
             const view = host(page, initial, theme);
             t.teardown(view.unmount);
             await view.settle();
             const text = visibleText(view.html());
-            t.match(text, label);
             t.notMatch(text, /undetectable|detectable/i, 'no old name in visible text');
+            if (page === 'Launcher') {
+                // Owner decision 2026-12-04: the switch lives in Settings and the menus, not in the launcher header.
+                t.notMatch(text, label, 'the launcher does not carry the switch');
+                t.notOk(view.control(), 'no switch control on the launcher');
+                return;
+            }
+            t.match(text, label);
             if (page === 'SettingsOverlay') {
                 t.match(text, description, 'Settings explains the request and its limits');
                 t.match(text, 'ScreenCaptureKit');

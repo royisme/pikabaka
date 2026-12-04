@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { Meeting } from '../Launcher';
 import EmptyState from './EmptyState';
 import MeetingBucket, { type BucketLabel } from './MeetingBucket';
-import SearchToolbar, { type TimeFilter } from './SearchToolbar';
+import type { TimeFilter } from './SearchToolbar';
 
 interface MeetingHistorySectionProps {
     meetings: Meeting[];
+    query: string;
+    filter: TimeFilter;
     onOpenMeeting: (meeting: Meeting) => void;
     onExportMeeting: (meeting: Meeting) => void;
     onDeleteMeeting: (meeting: Meeting) => void;
@@ -91,6 +93,8 @@ const getSearchableText = (meeting: Meeting) => [
 
 const MeetingHistorySection: React.FC<MeetingHistorySectionProps> = ({
     meetings,
+    query,
+    filter,
     onOpenMeeting,
     onExportMeeting,
     onDeleteMeeting,
@@ -100,9 +104,7 @@ const MeetingHistorySection: React.FC<MeetingHistorySectionProps> = ({
     menuEntered,
     onMenuEnteredChange,
 }) => {
-    const [query, setQuery] = useState('');
     const [debouncedQuery, setDebouncedQuery] = useState('');
-    const [filter, setFilter] = useState<TimeFilter>('all');
 
     useEffect(() => {
         const timer = window.setTimeout(() => setDebouncedQuery(query.trim().toLowerCase()), 250);
@@ -128,15 +130,13 @@ const MeetingHistorySection: React.FC<MeetingHistorySectionProps> = ({
     const hasNoResults = !isInitialEmpty && filteredMeetings.length === 0;
 
     return (
-        <div className="max-w-4xl mx-auto space-y-6">
-            <SearchToolbar query={query} onQueryChange={setQuery} filter={filter} onFilterChange={setFilter} />
-
+        <div className="space-y-3">
             {isInitialEmpty ? (
                 <EmptyState type="empty" onStartMeeting={onStartMeeting} />
             ) : hasNoResults ? (
                 <EmptyState type="no-results" />
             ) : (
-                <div className="space-y-7">
+                <div className="space-y-2">
                     {BUCKETS.map((bucket) => (
                         <MeetingBucket
                             key={bucket.label}

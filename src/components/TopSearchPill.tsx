@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { Search, Sparkles, FileText } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useResolvedTheme } from '../hooks/useResolvedTheme';
 import { useWindowEvent } from '../hooks/useWindowEvent';
 import type { Meeting as DbMeeting } from '../../electron/db/types';
 
@@ -91,7 +90,6 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
     onOpenMeeting,
     onExpansionChange
 }) => {
-    const isLight = useResolvedTheme() === 'light';
     const [state, setState] = useState<PillState>('idle');
     const [query, setQuery] = useState('');
     const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -261,9 +259,9 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                             <div
                                 className={`
                                     relative overflow-hidden
-                                    ${isLight ? 'bg-[#F2F2F7]/90' : 'bg-[#161618]/90'}
+                                    bg-bg-elevated/90
                                     backdrop-blur-xl backdrop-saturate-150
-                                    rounded-2xl
+                                    rounded-lg
                                     shadow-sm
                                 `}
                             >
@@ -284,8 +282,9 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                         className={`
                                         w-full bg-transparent
                                         pl-9 pr-4 py-1
+                                        font-sans
                                         text-[13px] text-text-primary
-                                        placeholder-text-tertiary
+                                        placeholder:text-text-tertiary
                                         focus:outline-none
                                         ${state === 'idle' ? 'cursor-default' : 'cursor-text'}
                                     `}

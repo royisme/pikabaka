@@ -12,6 +12,8 @@ interface LauncherHeaderProps {
     onBack: () => void;
     onForward: () => void;
     onOpenSettings: () => void;
+    isMeetingActive: boolean;
+    onStartPika: () => void;
     onAIQuery: (query: string) => void;
     onLiteralSearch: (query: string) => void;
     onOpenMeetingId: (meetingId: string) => void;
@@ -24,6 +26,8 @@ const LauncherHeader: React.FC<LauncherHeaderProps> = ({
     onBack,
     onForward,
     onOpenSettings,
+    isMeetingActive,
+    onStartPika,
     onAIQuery,
     onLiteralSearch,
     onOpenMeetingId,
@@ -41,7 +45,15 @@ const LauncherHeader: React.FC<LauncherHeaderProps> = ({
 
         <TopSearchPill meetings={meetings} onAIQuery={onAIQuery} onLiteralSearch={onLiteralSearch} onOpenMeeting={onOpenMeetingId} />
 
-        <div className={`no-drag flex shrink-0 items-center gap-3 ${isMac ? 'mr-1' : ''}`}>
+        <div className={`no-drag flex shrink-0 items-center gap-2 ${isMac ? 'mr-1' : ''}`}>
+            <button
+                onClick={onStartPika}
+                aria-keyshortcuts="Meta+1"
+                className={`flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-on-primary ${isMeetingActive ? 'bg-secondary' : 'bg-primary'}`}
+            >
+                {isMeetingActive && <span className="h-2 w-2 rounded-full bg-on-primary" />}
+                {isMeetingActive ? 'Meeting ongoing' : 'Start Pika'}
+            </button>
             <button onClick={onOpenSettings} className="p-2 text-text-secondary transition-colors hover:text-text-primary" aria-label="Open settings">
                 <Settings size={18} />
             </button>

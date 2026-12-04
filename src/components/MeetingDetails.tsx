@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { useResolvedTheme } from '../hooks/useResolvedTheme';
-import { ArrowUp, Copy, Check, Languages, Loader2, Globe } from 'lucide-react';
+import { ArrowUp, Copy, Check, Languages, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import MeetingChatOverlay from './MeetingChatOverlay';
 import EditableTextBlock from './EditableTextBlock';
@@ -10,6 +9,7 @@ import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import type { Meeting } from '../../electron/db/types';
+import { groupTranscriptBySpeaker } from '../lib/transcriptGroups';
 
 const TABS = ['summary', 'transcript', 'usage'] as const;
 
@@ -32,7 +32,6 @@ interface MeetingDetailsProps {
 }
 
 const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting }) => {
-    const isLight = useResolvedTheme() === 'light';
     // We need local state for the meeting object to reflect optimistic updates
     const [meeting, setMeeting] = useState<Meeting>(initialMeeting);
     const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>('summary');
@@ -51,6 +50,9 @@ const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting
         ) || [],
         [meeting.transcript]
     );
+
+    // Display grouping only: stored segments stay as they are and translation state stays per segment.
+    const transcriptGroups = useMemo(() => groupTranscriptBySpeaker(filteredTranscript), [filteredTranscript]);
 
     const allTranslated = filteredTranscript.length > 0 &&
         filteredTranscript.every((_, i) => translations[i]?.state === 'complete');
@@ -96,6 +98,14 @@ const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting
             }
         }
         setIsTranslatingAll(false);
+    };
+
+    // A paragraph is translated segment by segment; done segments are kept unless all are done (then it is a retranslate).
+    const handleTranslateGroup = async (indices: number[]) => {
+        const missing = indices.filter((i) => translations[i]?.state !== 'complete');
+        for (const i of missing.length ? missing : indices) {
+            await handleTranslateEntry(i, filteredTranscript[i]);
+        }
     };
 
     const handleSubmitQuestion = () => {
@@ -195,81 +205,67 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
 
 
     return (
-        <div className="h-full w-full flex flex-col bg-bg-secondary text-text-secondary font-sans overflow-hidden">
+        <div className="h-full w-full flex flex-col bg-bg-primary text-text-secondary font-sans overflow-hidden">
             {/* Main Content */}
             <main className="flex-1 overflow-y-auto custom-scrollbar">
                 <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.1, duration: 0.3 }}
-                    className="max-w-4xl mx-auto px-8 py-8 pb-32" // Added pb-32 for floating footer clearance
+                    className="max-w-4xl mx-auto px-8 py-8"
                 >
-                    {/* Meta Info & Actions Row */}
-                    <div className="flex items-start justify-between mb-6">
-                        <div className="w-full pr-4">
-                            {/* Date formatting could be improved to use meeting.date if it's an ISO string */}
-                            <div className="text-xs text-text-tertiary font-medium mb-1">
-                                {new Date(meeting.date).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
-                            </div>
-
-                            {/* Editable Title */}
-                            <EditableTextBlock
-                                initialValue={meeting.title}
-                                onSave={handleTitleSave}
-                                tagName="h1"
-                                className="text-3xl font-bold text-text-primary tracking-tight -ml-2 px-2 py-1 rounded-md transition-colors"
-                                multiline={false}
-                            />
+                    {/* Date line and title */}
+                    <div className="mb-5">
+                        <div className="text-[13px] text-text-tertiary">
+                            {[
+                                new Date(meeting.date).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }),
+                                meeting.startTimeMs ? formatTime(meeting.startTimeMs) : '',
+                                meeting.duration === '0:00' ? '' : meeting.duration,
+                            ].filter(Boolean).join(' · ')}
                         </div>
-
-                        {/* Moved Actions: Follow-up & Share (REMOVED per user request) */}
-                        {/* <div className="flex items-center gap-2 mt-1"> ... </div> */}
+                        <EditableTextBlock
+                            initialValue={meeting.title}
+                            onSave={handleTitleSave}
+                            tagName="h1"
+                            className="-ml-2 rounded-md px-2 py-1 font-sans text-[26px] font-bold text-text-primary transition-colors"
+                            multiline={false}
+                        />
                     </div>
 
-                    {/* Tabs */}
-                    {/* Designing Tabs to match reference 1:1 (Dark Pill Container) */}
-                    <div className="flex items-center justify-between mb-8">
-                        <div className={`p-1 rounded-xl inline-flex items-center gap-0.5 ${isLight ? 'bg-[#E5E5EA] border border-black/[0.06]' : 'bg-surface border border-white/[0.08]'}`}>
+                    {/* Views: plain text tabs, the selected one underlined; the actions sit on the same line */}
+                    <div className="mb-7 flex items-center justify-between border-b border-border-muted">
+                        <div className="flex items-center gap-5">
                             {TABS.map((tab) => (
                                 <button
                                     key={tab}
                                     onClick={() => setActiveTab(tab)}
-                                    className={`
-                                        relative px-3 py-1 text-[13px] font-medium rounded-lg transition-all duration-200 z-10
-                                        ${activeTab === tab ? (isLight ? 'text-gray-900' : 'text-text-primary') : 'text-text-secondary hover:text-text-primary'}
-                                    `}
+                                    aria-pressed={activeTab === tab}
+                                    className={`-mb-px border-b-2 pb-2 text-[13px] transition-colors ${
+                                        activeTab === tab ? 'border-primary font-semibold text-text-primary' : 'border-transparent text-text-tertiary hover:text-text-primary'
+                                    }`}
                                 >
-                                    {activeTab === tab && (
-                                        <motion.div
-                                            layoutId="activeTabBackground"
-                                            className={`absolute inset-0 rounded-lg -z-10 shadow-sm ${isLight ? 'bg-white' : 'bg-bg-elevated'}`}
-                                            initial={false}
-                                            transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                                        />
-                                    )}
                                     {tab.charAt(0).toUpperCase() + tab.slice(1)}
                                 </button>
                             ))}
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-4 pb-2">
                             {activeTab === 'transcript' && (
                                 <button
                                     onClick={handleTranslateAll}
                                     disabled={isTranslatingAll || allTranslated}
-                                    className="flex items-center gap-2 text-xs font-medium text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
+                                    className="flex items-center gap-1.5 text-[13px] text-text-tertiary transition-colors hover:text-text-primary disabled:opacity-50"
                                 >
                                     {isTranslatingAll ? <Loader2 size={14} className="animate-spin" /> : <Languages size={14} />}
                                     {isTranslatingAll ? 'Translating...' : allTranslated ? 'All translated' : 'Translate all'}
                                 </button>
                             )}
-                            {/* Copy Button - Inline with Tabs (Always visible) */}
                             <button
                                 onClick={handleCopy}
-                                className="flex items-center gap-2 text-xs font-medium text-text-secondary hover:text-text-primary transition-colors"
+                                className="flex items-center gap-1.5 text-[13px] text-text-tertiary transition-colors hover:text-text-primary"
                             >
                                 {isCopied ? <Check size={14} className="text-state-success" /> : <Copy size={14} />}
-                                {isCopied ? 'Copied' : activeTab === 'summary' ? 'Copy full summary' : activeTab === 'transcript' ? 'Copy full transcript' : 'Copy usage'}
+                                {isCopied ? 'Copied' : 'Copy'}
                             </button>
                         </div>
                     </div>
@@ -280,17 +276,17 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                         {activeTab === 'summary' && (
                             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                                 {/* Overview - Rendered as Markdown */}
-                                <div className="mb-6 pb-6 border-b border-border-subtle prose prose-sm max-w-none">
+                                <div className="mb-8 max-w-none">
                                     <ReactMarkdown
                                         remarkPlugins={[remarkGfm]}
                                         components={{
-                                            h1: ({ node, ...props }) => <h1 className="text-xl font-bold text-text-primary mt-4 mb-2" {...props} />,
-                                            h2: ({ node, ...props }) => <h2 className="text-lg font-semibold text-text-primary mt-4 mb-2" {...props} />,
-                                            h3: ({ node, ...props }) => <h3 className="text-base font-semibold text-text-primary mt-3 mb-1" {...props} />,
-                                            p: ({ node, ...props }) => <p className="text-sm text-text-secondary leading-relaxed mb-2" {...props} />,
-                                            ul: ({ node, ...props }) => <ul className="list-disc ml-4 mb-2 space-y-1" {...props} />,
-                                            ol: ({ node, ...props }) => <ol className="list-decimal ml-4 mb-2 space-y-1" {...props} />,
-                                            li: ({ node, ...props }) => <li className="text-sm text-text-secondary" {...props} />,
+                                            h1: ({ node, ...props }) => <h1 className="font-sans text-base font-semibold text-text-primary mt-4 mb-2" {...props} />,
+                                            h2: ({ node, ...props }) => <h2 className="font-sans text-base font-semibold text-text-primary mt-4 mb-2" {...props} />,
+                                            h3: ({ node, ...props }) => <h3 className="font-sans text-base font-semibold text-text-primary mt-3 mb-1" {...props} />,
+                                            p: ({ node, ...props }) => <p className="text-[15px] text-text-primary leading-relaxed mb-2" {...props} />,
+                                            ul: ({ node, ...props }) => <ul className="list-disc ml-5 mb-2 space-y-1" {...props} />,
+                                            ol: ({ node, ...props }) => <ol className="list-decimal ml-5 mb-2 space-y-1" {...props} />,
+                                            li: ({ node, ...props }) => <li className="text-[15px] leading-relaxed text-text-primary" {...props} />,
                                             strong: ({ node, ...props }) => <strong className="font-semibold text-text-primary" {...props} />,
                                             a: ({ node, ...props }) => <a className="text-primary hover:underline" {...props} />,
                                         }}
@@ -303,31 +299,29 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                                 {/* Action Items - Only show if there are items */}
                                 {meeting.detailedSummary?.actionItems && meeting.detailedSummary.actionItems.length > 0 && (
                                     <section className="mb-8">
-                                        <div className="flex items-center justify-between mb-4">
-                                            <EditableTextBlock
-                                                initialValue={meeting.detailedSummary?.actionItemsTitle || 'Action Items'}
-                                                onSave={(val) => {
-                                                    setMeeting(prev => ({
-                                                        ...prev,
-                                                        detailedSummary: { ...prev.detailedSummary!, actionItemsTitle: val }
-                                                    }));
-                                                    window.electronAPI?.updateMeetingSummary(meeting.id, { actionItemsTitle: val });
-                                                }}
-                                                tagName="h2"
-                                                className="text-lg font-semibold text-text-primary -ml-2 px-2 py-1 rounded-sm transition-colors"
-                                                multiline={false}
-                                            />
-                                        </div>
-                                        <ul className="space-y-3">
+                                        <EditableTextBlock
+                                            initialValue={meeting.detailedSummary?.actionItemsTitle || 'Action Items'}
+                                            onSave={(val) => {
+                                                setMeeting(prev => ({
+                                                    ...prev,
+                                                    detailedSummary: { ...prev.detailedSummary!, actionItemsTitle: val }
+                                                }));
+                                                window.electronAPI?.updateMeetingSummary(meeting.id, { actionItemsTitle: val });
+                                            }}
+                                            tagName="h2"
+                                            className="-ml-2 rounded-sm px-2 py-0.5 font-sans text-base font-semibold text-text-primary transition-colors"
+                                            multiline={false}
+                                        />
+                                        <ul className="space-y-2">
                                             {meeting.detailedSummary.actionItems.map((item, i) => (
-                                                <li key={i} className="flex items-start gap-3 group">
-                                                    <div className="mt-2 w-1.5 h-1.5 rounded-full bg-text-secondary group-hover:bg-blue-500 transition-colors shrink-0" />
+                                                <li key={i} className="flex items-start gap-3">
+                                                    <div className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-text-tertiary" />
                                                     <div className="flex-1">
                                                         <EditableTextBlock
                                                             initialValue={item}
                                                             onSave={(val) => handleActionItemSave(i, val)}
                                                             tagName="p"
-                                                            className="text-sm text-text-secondary leading-relaxed -ml-2 px-2 rounded-sm transition-colors"
+                                                            className="-ml-2 rounded-sm px-2 text-[15px] leading-relaxed text-text-primary transition-colors"
                                                             placeholder="Type an action item..."
                                                             onEnter={() => {
                                                                 const newItems = [...(meeting.detailedSummary?.actionItems || [])];
@@ -348,31 +342,29 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                                 {/* Key Points - Only show if there are items */}
                                 {meeting.detailedSummary?.keyPoints && meeting.detailedSummary.keyPoints.length > 0 && (
                                     <section>
-                                        <div className="flex items-center justify-between mb-4">
-                                            <EditableTextBlock
-                                                initialValue={meeting.detailedSummary?.keyPointsTitle || 'Key Points'}
-                                                onSave={(val) => {
-                                                    setMeeting(prev => ({
-                                                        ...prev,
-                                                        detailedSummary: { ...prev.detailedSummary!, keyPointsTitle: val }
-                                                    }));
-                                                    window.electronAPI?.updateMeetingSummary(meeting.id, { keyPointsTitle: val });
-                                                }}
-                                                tagName="h2"
-                                                className="text-lg font-semibold text-text-primary -ml-2 px-2 py-1 rounded-sm transition-colors"
-                                                multiline={false}
-                                            />
-                                        </div>
-                                        <ul className="space-y-3">
+                                        <EditableTextBlock
+                                            initialValue={meeting.detailedSummary?.keyPointsTitle || 'Key Points'}
+                                            onSave={(val) => {
+                                                setMeeting(prev => ({
+                                                    ...prev,
+                                                    detailedSummary: { ...prev.detailedSummary!, keyPointsTitle: val }
+                                                }));
+                                                window.electronAPI?.updateMeetingSummary(meeting.id, { keyPointsTitle: val });
+                                            }}
+                                            tagName="h2"
+                                            className="-ml-2 rounded-sm px-2 py-0.5 font-sans text-base font-semibold text-text-primary transition-colors"
+                                            multiline={false}
+                                        />
+                                        <ul className="space-y-2">
                                             {meeting.detailedSummary.keyPoints.map((item, i) => (
-                                                <li key={i} className="flex items-start gap-3 group">
-                                                    <div className="mt-2 w-1.5 h-1.5 rounded-full bg-text-secondary group-hover:bg-purple-500 transition-colors shrink-0" />
+                                                <li key={i} className="flex items-start gap-3">
+                                                    <div className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-text-tertiary" />
                                                     <div className="flex-1">
                                                         <EditableTextBlock
                                                             initialValue={item}
                                                             onSave={(val) => handleKeyPointSave(i, val)}
                                                             tagName="p"
-                                                            className="text-sm text-text-secondary leading-relaxed -ml-2 px-2 rounded-sm transition-colors"
+                                                            className="-ml-2 rounded-sm px-2 text-[15px] leading-relaxed text-text-primary transition-colors"
                                                             placeholder="Type a key point..."
                                                             onEnter={() => {
                                                                 const newItems = [...(meeting.detailedSummary?.keyPoints || [])];
@@ -394,53 +386,46 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
 
                         {activeTab === 'transcript' && (
                             <motion.section initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                                <div className="space-y-6">
-                                    {filteredTranscript.length === 0 ? (
-                                        <p className="text-text-tertiary">No transcript available.</p>
-                                    ) : filteredTranscript.map((entry, i) => {
-                                            const translation = translations[i];
-                                            const isPending = translation?.state === 'pending';
-                                            const hasTranslation = translation?.state === 'complete' && translation.text;
+                                {filteredTranscript.length === 0 ? (
+                                    <p className="text-text-tertiary">No transcript available.</p>
+                                ) : (
+                                    <div className="space-y-5">
+                                        {transcriptGroups.map((group) => {
+                                            const isPending = group.indices.some((i) => translations[i]?.state === 'pending');
+                                            const hasError = group.indices.some((i) => translations[i]?.state === 'error');
+                                            // Finished segments show even while others are pending or failed.
+                                            const finished = group.indices.map((i) => translations[i]).filter((t) => t?.state === 'complete' && t.text);
+                                            const translated = finished.length === group.indices.length;
                                             return (
-                                                <div key={i} className="group">
-                                                    <div className="flex items-center justify-between mb-1">
-                                                        <div className="flex items-center gap-2">
+                                                <div key={group.indices[0]} className="group">
+                                                    <div className="mb-1 flex items-center justify-between">
+                                                        <div className="flex items-baseline gap-2">
                                                             <span className="text-xs font-semibold text-text-primary">
-                                                                {entry.speaker === 'user' ? 'Me' : 'Them'}
+                                                                {group.speaker === 'user' ? 'Me' : 'Them'}
                                                             </span>
-                                                            <span className="text-xs text-text-secondary font-mono">{entry.timestamp ? formatTime(entry.timestamp) : '0:00'}</span>
+                                                            {group.timestamp > 0 && <span className="text-xs tabular-nums text-text-tertiary">{formatTime(group.timestamp)}</span>}
                                                         </div>
                                                         <button
-                                                            onClick={() => handleTranslateEntry(i, entry)}
+                                                            onClick={() => handleTranslateGroup(group.indices)}
                                                             disabled={isPending}
-                                                            className="opacity-0 group-hover:opacity-100 flex items-center gap-1 text-xs text-text-tertiary hover:text-text-secondary transition-all disabled:opacity-50"
+                                                            className="flex items-center gap-1 text-xs text-text-tertiary opacity-0 transition-opacity hover:text-text-secondary focus:opacity-100 group-hover:opacity-100 disabled:opacity-50"
                                                         >
                                                             {isPending ? <Loader2 size={12} className="animate-spin" /> : <Languages size={12} />}
-                                                            {hasTranslation ? 'Retranslate' : 'Translate'}
+                                                            {isPending ? 'Translating...' : translated ? 'Retranslate' : 'Translate'}
                                                         </button>
                                                     </div>
-                                                    <p className="text-text-primary text-[15px] leading-relaxed select-text cursor-text">{entry.text}</p>
-                                                    {isPending && (
-                                                        <div className="flex items-center gap-1.5 mt-1.5 text-text-tertiary">
-                                                            <Loader2 size={12} className="animate-spin" />
-                                                            <span className="text-xs">Translating...</span>
-                                                        </div>
-                                                    )}
-                                                    {translation?.state === 'error' && (
-                                                        <div className="flex items-center gap-1.5 mt-1.5 text-state-danger">
-                                                            <span className="text-xs">Translation failed</span>
-                                                        </div>
-                                                    )}
-                                                    {hasTranslation && (
-                                                        <div className="flex items-start gap-1.5 mt-1.5">
-                                                            <Globe size={13} className="text-accent-primary mt-0.5 shrink-0" />
-                                                            <p className="text-text-tertiary text-[14px] leading-relaxed select-text cursor-text">{translation.text}</p>
-                                                        </div>
+                                                    <p className="select-text cursor-text text-[15px] leading-relaxed text-text-primary">{group.text}</p>
+                                                    {hasError && <p className="mt-1 text-xs text-state-danger">Translation failed</p>}
+                                                    {finished.length > 0 && (
+                                                        <p className="mt-1 select-text cursor-text text-[13px] leading-relaxed text-text-tertiary">
+                                                            {finished.map((t) => t.text).join(' ')}
+                                                        </p>
                                                     )}
                                                 </div>
                                             );
                                         })}
-                                </div>
+                                    </div>
+                                )}
                             </motion.section>
                         )}
 
@@ -530,22 +515,22 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                 </motion.div>
             </main>
 
-            {/* Floating Footer (Ask Bar) */}
-            <div className={`absolute bottom-0 left-0 right-0 p-6 flex justify-center pointer-events-none ${isChatOpen ? 'z-50' : 'z-20'}`}>
-                <div className="w-full max-w-[440px] relative group pointer-events-auto">
-                    {/* Dark Glass Effect Input (Matching Reference) */}
+            {/* Docked ask bar: the page scrolls above it, so it never covers the text */}
+            <div className="shrink-0 border-t border-border-muted px-8 py-3">
+                <div className="relative mx-auto w-full max-w-4xl">
                     <input
                         type="text"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         onKeyDown={handleInputKeyDown}
                         placeholder="Ask about this meeting..."
-                        className="w-full pl-5 pr-12 py-3 bg-transparent backdrop-blur-[24px] backdrop-saturate-[140%] shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-white/20 rounded-full text-sm text-text-primary placeholder-text-tertiary/70 focus:outline-none transition-shadow duration-200"
+                        aria-label="Ask about this meeting"
+                        className="h-10 w-full rounded-lg border border-border-subtle bg-bg-input pl-4 pr-12 font-sans text-sm text-text-primary placeholder:text-text-tertiary focus:border-accent-primary/50 focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
                     />
                     <button
                         onClick={handleSubmitQuestion}
-                        className={`absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full transition-all duration-200 border border-white/5 ${query.trim() ? 'bg-text-primary text-bg-primary hover:scale-105' : 'bg-bg-item-active text-text-primary hover:bg-bg-item-hover'
-                            }`}
+                        aria-label="Send question"
+                        className={`absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full p-1.5 transition-colors ${query.trim() ? 'bg-text-primary text-bg-primary' : 'bg-bg-item-active text-text-primary hover:bg-accent-muted'}`}
                     >
                         <ArrowUp size={16} className="transform rotate-45" />
                     </button>
