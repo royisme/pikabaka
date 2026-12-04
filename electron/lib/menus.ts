@@ -27,6 +27,17 @@ export function meetingItem(appState: AppState, command: 'start' | 'stop', enabl
   }
 }
 
+/** The overlay toggle names the action that will happen, as macOS menus do; both menus rebuild on the window's show and hide. */
+export function overlayVisibilityItem(appState: AppState, accelerator?: string): MenuItemConstructorOptions {
+  const overlay = appState.getWindowHelper().getOverlayWindow()
+  const visible = !!overlay && !overlay.isDestroyed() && overlay.isVisible()
+  return {
+    label: visible ? 'Hide Overlay' : 'Show Overlay',
+    accelerator,
+    click: () => { appState.toggleMainWindow() },
+  }
+}
+
 export function settingsItem(appState: AppState): MenuItemConstructorOptions {
   return {
     label: 'Settings...',

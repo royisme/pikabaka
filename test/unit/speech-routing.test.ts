@@ -60,7 +60,7 @@ for (const [id, name, , provider] of services) {
             const f = pipeline(id, key);
             for (const speaker of ['them', 'user'] as const) {
                 t.throws(() => f.audio.createSTTProvider({} as AppState, speaker), {
-                    message: `${name} is not configured: add its key in Provider setup.`,
+                    message: `${name} is not configured: add its key in Connections.`,
                 });
             }
             t.same(f.constructed, [], 'no provider is constructed');
@@ -88,7 +88,7 @@ t.test('Google, explicit or legacy default, requires the saved service-account f
     for (const selected of ['google', undefined]) {
         const missing = pipeline(selected);
         t.throws(() => missing.audio.createSTTProvider({} as AppState, 'them'), {
-            message: 'Google Cloud is not configured: choose its service-account file in Provider setup.',
+            message: 'Google Cloud is not configured: choose its service-account file in Connections.',
         });
         t.same(missing.constructed, []);
         const configured = pipeline(selected, '/synthetic/account.json');
@@ -140,8 +140,8 @@ for (const [id, name] of [...services, ['google', 'Google Cloud']]) for (const d
         await state.startMeeting(devices ? { audio: { inputDeviceId: 'synthetic-input', outputDeviceId: 'synthetic-output' } } : undefined);
         await new Promise(resolve => setTimeout(resolve, 20));
         const message = id === 'google'
-            ? 'Google Cloud is not configured: choose its service-account file in Provider setup.'
-            : `${name} is not configured: add its key in Provider setup.`;
+            ? 'Google Cloud is not configured: choose its service-account file in Connections.'
+            : `${name} is not configured: add its key in Connections.`;
         t.same(broadcasts, [{ channel: 'meeting-audio-error', payload: message }], 'one real error, no invented transcript');
         t.same(f.started, [], 'neither capture nor either speech stream starts');
         t.equal(state.getNativeAudioStatus().lastError, message, 'polling the existing status retains the exact error');
@@ -206,7 +206,7 @@ t.test('the meeting overlay polls the retained setup error and shows its real me
         transcriptDisplayMode: 'original', translationEnabled: false, showTranscript: true,
         handleTranslateTranscriptSegment: () => {}, status, onFixAudio: () => {},
     }));
-    t.match(html, 'Deepgram is not configured: add its key in Provider setup.');
+    t.match(html, 'Deepgram is not configured: add its key in Connections.');
     t.match(html, '✕');
     t.match(html, 'Fix audio');
 });

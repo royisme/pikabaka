@@ -41,7 +41,7 @@ function fixture(saved: { id: string; accelerator: string }[] = []) {
                 ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => handlers.set(channel, handler) },
             },
             // The application menu reads the meeting state and the screen-share protection from AppState.
-            [path.resolve('electron/main.ts')]: { AppState: { getInstance: () => ({ getIsMeetingActive: () => false, getUndetectable: () => false }) } },
+            [path.resolve('electron/main.ts')]: { AppState: { getInstance: () => ({ getIsMeetingActive: () => false, getUndetectable: () => false, getWindowHelper: () => ({ getOverlayWindow: () => null }) }) } },
         }
     ) as typeof import('../../electron/services/KeybindManager');
     return {
