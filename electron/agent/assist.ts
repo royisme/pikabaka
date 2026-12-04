@@ -3,6 +3,7 @@ import { ANSWER_STYLE_MAX_LENGTH, DEFAULT_ANSWER_STYLE } from '../llm/speakingSt
 import { scenarioInstruction, type Scenario } from '../llm/scenario';
 import type { AgentModel } from './models';
 import type { GateKind, GateLine } from './gate';
+import { classifyTranslationError } from '../transcript/translationError';
 
 // A proactive card: one short suggestion for the user, written by the chat model when the gate says
 // help is wanted. The transcript is in the prompt (the assist run has no tools and no files), the
@@ -84,4 +85,24 @@ export async function runAssist(
   // The prompt asks for the single word SKIP; a small model adds a reason after it, which is still a skip.
   if (text.toUpperCase() === 'SKIP' || /^SKIP\b/.test(text)) return { ...done, skip: 'sentinel' };
   return { ...done, text };
+}
+
+/**
+ * The card, asked with minimal reasoning first. A host that refuses that request (a model that does not think
+ * rejects the reasoning field) gets the same card from the plain model; `plain` says the second request wrote it.
+ */
+export async function runAssistWithFallback(
+  model: AgentModel,
+  plainModel: () => Promise<AgentModel | undefined>,
+  input: Parameters<typeof runAssist>[1],
+  signal: AbortSignal,
+): Promise<AssistResult & { plain?: true }> {
+  try {
+    return await runAssist(model, input, signal);
+  } catch (error) {
+    if (signal.aborted || classifyTranslationError(error) !== 'other') throw error;
+    const plain = await plainModel();
+    if (!plain) throw error;
+    return { ...await runAssist(plain, input, signal), plain: true };
+  }
 }
