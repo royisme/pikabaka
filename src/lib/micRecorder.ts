@@ -8,7 +8,7 @@ import { wavEncode } from './wavEncode';
 export const MIN_SECONDS = 15;
 export const MAX_SECONDS = 30;
 
-export const VIRTUAL_INPUT_REFUSAL = "Pika's microphone is the virtual microphone. Choose your real microphone in Audio & Translation.";
+export const VIRTUAL_INPUT_REFUSAL = "Pika's microphone is the virtual microphone. Choose your real microphone in Audio.";
 
 type InputDevice = Pick<MediaDeviceInfo, 'deviceId' | 'label'>;
 
