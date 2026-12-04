@@ -13,6 +13,7 @@ export function registerGateHandlers(appState: AppState): void {
   getGate().onDecision(async (decision) => {
     const card = await draftCard(decision)
     if (card) BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('agent-proactive', card))
+    else getGate().cardFailed(decision.time)
   })
 
   safeHandle("agent-gate-get-settings", async () => {

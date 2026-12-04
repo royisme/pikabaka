@@ -19,8 +19,11 @@ export interface CardOutcome {
   time: number;
   meetingId: string;
   segmentId: string;
-  outcome: 'drafted' | 'skip' | 'timeout' | `error:${string}`;
+  outcome: 'drafted' | `skip:${string}` | 'timeout' | `error:${string}`;
   cardLatencyMs: number;
+  /** The provider's stop reason (`length` means the reply was cut off) and the tokens it produced. */
+  stop?: string;
+  tokens?: number;
 }
 
 export function appendCardOutcome(userDataDir: string, outcome: CardOutcome): void {

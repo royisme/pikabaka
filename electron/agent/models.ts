@@ -33,7 +33,7 @@ export function createConnectionCredentialStore(connection: Connection): Credent
 }
 
 /** Builds the pi-ai model for a connection and the exact model id. */
-export async function buildAgentModel(connection: Connection, modelId: string, supportsImages: boolean): Promise<AgentModel> {
+export async function buildAgentModel(connection: Connection, modelId: string, supportsImages: boolean, lowReasoning = false): Promise<AgentModel> {
   const runtime = await loadAgentRuntime();
   const input: ('text' | 'image')[] = supportsImages ? ['text', 'image'] : ['text'];
   const common = {
@@ -42,7 +42,8 @@ export async function buildAgentModel(connection: Connection, modelId: string, s
     provider: connection.id,
     headers: connection.headers,
     input,
-    reasoning: false,
+    // A short job (a card) asks a thinking model to think minimally. Anthropic models do not think unless asked, so they stay off.
+    reasoning: lowReasoning && connection.type !== 'anthropic',
     // Unknown for a model Pika was not told about: conservative values, so a request is not refused for asking too much.
     contextWindow: 128_000,
     maxTokens: 8192,
@@ -67,7 +68,8 @@ export async function buildAgentModel(connection: Connection, modelId: string, s
     const root = openAiRoot(connection.baseUrl);
     provider = runtime.ai.createProvider({
       id: connection.id, name: connection.name, auth,
-      models: [{ ...common, api: 'openai-completions', baseUrl: root }],
+      // With reasoning on, pi-ai sends the system prompt as a developer message, which many compatible hosts refuse.
+      models: [{ ...common, api: 'openai-completions', baseUrl: root, ...(lowReasoning ? { compat: { supportsDeveloperRole: false } } : {}) }],
       api: runtime.openAICompletionsApi.openAICompletionsApi(),
     });
   }
@@ -82,11 +84,12 @@ export async function buildAgentModel(connection: Connection, modelId: string, s
 /** The agent's own choice, or the exact Quick answers connection and model when it inherits. */
 export async function resolveAgentModel(
   credentials: Pick<CredentialsManager, 'getAgentUse' | 'resolveModelUse'>,
+  lowReasoning = false,
 ): Promise<AgentModelResult> {
   const resolved = credentials.resolveModelUse('agent');
   if ('error' in resolved) return { ok: false, reason: resolved.error };
   const use = credentials.getAgentUse();
-  return { ok: true, model: await buildAgentModel(resolved.connection, resolved.model, use.connectionId ? use.supportsImages : false) };
+  return { ok: true, model: await buildAgentModel(resolved.connection, resolved.model, use.connectionId ? use.supportsImages : false, lowReasoning) };
 }
 
 // ---- The decision model behind the proactive gate (D4: configurable only) ----

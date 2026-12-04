@@ -36,18 +36,37 @@ const SYSTEM = [
   'If there is truly nothing useful to say, answer with the single word SKIP.',
 ].join(' ');
 
+/** What a run came to. Only `text` becomes a card; `skip` and `stop` go to the gate log, which never holds speech. */
+export interface AssistResult {
+  text?: string;
+  /** The provider's stop reason; `none` when no request was sent. */
+  stop: string;
+  skip?: 'no_goal' | 'no_model' | 'aborted' | 'empty' | 'cut' | 'sentinel';
+  /** Tokens the model produced, thinking included, when the host reports them. */
+  tokens?: number;
+}
+
+// Some hosts put the model's thinking in the reply text. It is never a card, and a reply cut off while
+// still thinking has no answer at all.
+function withoutThinking(text: string): string {
+  const closed = text.includes('</think>') ? text.slice(text.lastIndexOf('</think>') + '</think>'.length) : text;
+  return closed.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<think>[\s\S]*$/i, '').trim();
+}
+
 export async function runAssist(
   model: AgentModel,
   input: { kind: GateKind; lines: GateLine[]; language: string; spokenLanguageKey: string; style: string; scenario?: Scenario },
   signal: AbortSignal,
-): Promise<string | undefined> {
+): Promise<AssistResult> {
   const goal = GOALS[input.kind];
-  if (!goal) return undefined;
+  if (!goal) return { stop: 'none', skip: 'no_goal' };
   const catalogModel = model.models.getModel(model.ref.provider as never, model.ref.modelId as never);
-  if (!catalogModel) return undefined;
+  if (!catalogModel) return { stop: 'none', skip: 'no_model' };
   const transcript = input.lines.map(line => `${line.speaker}: ${line.text.replace(/\s+/g, ' ').trim()}`).join('\n');
   const scenario = scenarioInstruction(input.scenario);
   const manner = input.style.trim().slice(0, ANSWER_STYLE_MAX_LENGTH) || DEFAULT_ANSWER_STYLE;
+  // Minimal reasoning: a card is read in one to three seconds, so a model must not spend its budget thinking. It is
+  // ignored for a model built without reasoning; the room above the card's length is for hosts that think anyway.
   const response = await model.models.completeSimple(catalogModel, {
     systemPrompt: SYSTEM,
     messages: [{
@@ -55,10 +74,14 @@ export async function runAssist(
       content: `${goal}\n${answerLanguageInstruction(input.language, input.spokenLanguageKey, scenario.answerLanguage)?.header ?? `Answer in ${input.language}.`}\n${scenario.header}Say it the way this speaker would: ${manner}.\nTranscript (newest last):\n${transcript}`,
       timestamp: Date.now(),
     }],
-  }, { signal, timeoutMs: 15_000, maxRetries: 0, maxTokens: 320 });
-  if (response.stopReason === 'aborted') return undefined;
+  }, { signal, timeoutMs: 15_000, maxRetries: 0, maxTokens: 1024, reasoning: 'minimal' });
+  const done = { stop: response.stopReason, tokens: response.usage?.output };
+  if (response.stopReason === 'aborted') return { ...done, skip: 'aborted' };
   // Thrown so the caller logs the failure class instead of counting it as a skip.
   if (response.stopReason === 'error') throw new Error(response.errorMessage ?? 'The card request failed');
-  const text = response.content.flatMap(block => (block.type === 'text' ? [block.text] : [])).join('').trim();
-  return text && text.toUpperCase() !== 'SKIP' ? text : undefined;
+  const text = withoutThinking(response.content.flatMap(block => (block.type === 'text' ? [block.text] : [])).join(''));
+  if (!text) return { ...done, skip: response.stopReason === 'length' ? 'cut' : 'empty' };
+  // The prompt asks for the single word SKIP; a small model adds a reason after it, which is still a skip.
+  if (text.toUpperCase() === 'SKIP' || /^SKIP\b/.test(text)) return { ...done, skip: 'sentinel' };
+  return { ...done, text };
 }
