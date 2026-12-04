@@ -37,7 +37,7 @@ What an agent (or a person) must never do in this repository, and the working ag
 - Never commit to `main`. Never push, open a PR, merge or force-push unless the owner asks. Never bypass a hook (`--no-verify`).
 - Never `git add .` or `git add` a bare directory. Add explicit paths and read `git status` and `git diff --stat` first.
 - Never run `pnpm install`, or a `pnpm run <script>` in a checkout where it triggers an install, without the owner's approval: `postinstall` rebuilds native modules and downloads models (`docs/development.md`, "pnpm caveat").
-- Never run the release, notarize, `dist` or `app:build` scripts, and never touch signing or `.env` credentials: they are the owner's.
+- Never run `release` or publish a build unless the owner asks for that release, and never print, log or edit the signing settings or the `.env` credentials. Packaging (`app:build`, `dist`, `app:notarize`) is the agent's to run when the owner asks for a build: the owner does not package by hand (owner decision 2026-12-03).
 - Never start a second dev server or Electron instance on port 5180 while the owner has one running.
 - Never name a branch with a slash or a type prefix, or with more than three hyphenated words; never write a commit or PR title that is not `type(scope): summary` (types: feat, fix, perf, build, deps, refactor, revert, docs, style, chore, test, ci). Do not put an issue number in a PR title; close issues with `Fixes #N` in the body.
 
