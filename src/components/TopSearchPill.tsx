@@ -23,8 +23,11 @@ interface SearchResult {
 
 interface TopSearchPillProps {
     meetings: Meeting[];
-    onAIQuery: (query: string) => void;
-    onLiteralSearch: (query: string) => void;
+    query: string;
+    onQueryChange: (query: string) => void;
+    // The list page: typing filters the list live, so the dropdown holds only the explicit ask row.
+    filtersList: boolean;
+    onAsk: (query: string) => void;
     onOpenMeeting: (meetingId: string) => void;
     onExpansionChange?: (isExpanded: boolean) => void;
 }
@@ -80,18 +83,42 @@ function searchMeetings(meetings: Meeting[], query: string): SearchResult[] {
 }
 
 // ============================================
+// Keys
+// ============================================
+
+export type PillKeyAction = 'close' | 'ask' | 'select' | 'next' | 'prev';
+
+// Plain Enter keeps the list filter; only Cmd/Ctrl+Enter asks. Keys act only while the dropdown is open,
+// except Escape, which also clears a filter left in the field.
+export function pillKeyAction(
+    e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey'>,
+    o: { state: PillState; filtersList: boolean; hasQuery: boolean }
+): PillKeyAction | null {
+    if (e.key === 'Escape') return o.state !== 'idle' || (o.filtersList && o.hasQuery) ? 'close' : null;
+    if (o.state !== 'results') return null;
+    if (e.key === 'Enter') {
+        if (e.metaKey || e.ctrlKey) return o.hasQuery ? 'ask' : null;
+        return o.filtersList ? null : 'select';
+    }
+    if (e.key === 'ArrowDown') return 'next';
+    if (e.key === 'ArrowUp') return 'prev';
+    return null;
+}
+
+// ============================================
 // Main Component
 // ============================================
 
 const TopSearchPill: React.FC<TopSearchPillProps> = ({
     meetings,
-    onAIQuery,
-    onLiteralSearch,
+    query,
+    onQueryChange,
+    filtersList,
+    onAsk,
     onOpenMeeting,
     onExpansionChange
 }) => {
     const [state, setState] = useState<PillState>('idle');
-    const [query, setQuery] = useState('');
     const [selectedIndex, setSelectedIndex] = useState(-1);
 
     const inputRef = useRef<HTMLInputElement>(null);
@@ -99,34 +126,37 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
 
     // Compute results
     const sessionResults = useMemo(() => {
-        if (state !== 'results' || !query.trim()) return [];
+        if (filtersList || state !== 'results' || !query.trim()) return [];
         return searchMeetings(meetings, query);
-    }, [meetings, query, state]);
+    }, [meetings, query, state, filtersList]);
 
-    // Total selectable items: 2 (Explore section) + sessions
-    const totalItems = 2 + sessionResults.length;
+    // Total selectable items: the ask row + sessions
+    const totalItems = 1 + sessionResults.length;
 
     // State transitions
     const open = useCallback(() => {
-        setState('focused');
+        setState(query.trim() ? 'results' : 'focused');
         onExpansionChange?.(true);
         setTimeout(() => inputRef.current?.focus(), 50);
-    }, [onExpansionChange]);
+    }, [onExpansionChange, query]);
 
-    const close = useCallback(() => {
+    // clear: drop the text too. A list filter survives a plain blur (click outside).
+    const close = useCallback((clear: boolean) => {
         setState('idle');
         onExpansionChange?.(false);
-        // Delay clearing query to allow exit animation to complete
-        setTimeout(() => {
-            setQuery('');
-            setSelectedIndex(-1);
-        }, 150);
+        if (clear) {
+            // Delay clearing query to allow exit animation to complete
+            setTimeout(() => {
+                onQueryChange('');
+                setSelectedIndex(-1);
+            }, 150);
+        }
         inputRef.current?.blur();
-    }, [onExpansionChange]);
+    }, [onExpansionChange, onQueryChange]);
 
     const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
         const value = e.target.value;
-        setQuery(value);
+        onQueryChange(value);
         setSelectedIndex(-1);
 
         if (value.trim()) {
@@ -134,27 +164,22 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
         } else {
             setState('focused');
         }
-    }, []);
+    }, [onQueryChange]);
 
     const handleSelect = useCallback((index: number) => {
         if (index === 0) {
             // AI Query
-            onAIQuery(query);
-            close();
-        } else if (index === 1) {
-            // Literal search
-            onLiteralSearch(query);
-            close();
+            onAsk(query);
+            close(true);
         } else {
             // Session result
-            const sessionIndex = index - 2;
-            const result = sessionResults[sessionIndex];
+            const result = sessionResults[index - 1];
             if (result) {
                 onOpenMeeting(result.meetingId);
-                close();
+                close(true);
             }
         }
-    }, [query, sessionResults, onAIQuery, onLiteralSearch, onOpenMeeting, close]);
+    }, [query, sessionResults, onAsk, onOpenMeeting, close]);
 
     // Keyboard handling
     useWindowEvent('keydown', (e: KeyboardEvent) => {
@@ -164,33 +189,19 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
             if (state === 'idle') {
                 open();
             } else {
-                close();
+                close(!filtersList);
             }
             return;
         }
 
-        if (state === 'idle') return;
-
-        // ESC to close
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            close();
-            return;
-        }
-
-        // Arrow navigation
-        if (state === 'results') {
-            if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setSelectedIndex(prev => Math.min(prev + 1, totalItems - 1));
-            } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setSelectedIndex(prev => Math.max(prev - 1, -1));
-            } else if (e.key === 'Enter') {
-                e.preventDefault();
-                handleSelect(selectedIndex);
-            }
-        }
+        const action = pillKeyAction(e, { state, filtersList, hasQuery: !!query.trim() });
+        if (!action) return;
+        e.preventDefault();
+        if (action === 'close') close(true);
+        else if (action === 'ask') handleSelect(0);
+        else if (action === 'select') handleSelect(selectedIndex);
+        else if (action === 'next') setSelectedIndex(prev => Math.min(prev + 1, totalItems - 1));
+        else setSelectedIndex(prev => Math.max(prev - 1, -1));
     });
 
     // Click outside to close
@@ -199,7 +210,7 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
 
         const handleClickOutside = (e: MouseEvent) => {
             if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-                close();
+                close(!filtersList);
             }
         };
 
@@ -212,7 +223,7 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
             clearTimeout(timer);
             document.removeEventListener('mousedown', handleClickOutside);
         };
-    }, [state, close]);
+    }, [state, close, filtersList]);
 
     const isExpanded = state !== 'idle';
     const showResults = state === 'results' && query.trim();
@@ -222,14 +233,14 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
             {/* Backdrop blur overlay */}
             {createPortal(
                 <AnimatePresence>
-                    {isExpanded && (
+                    {isExpanded && !filtersList && (
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
                             transition={{ duration: 0.15 }}
                             className="fixed inset-0 bg-black/30 backdrop-blur-[8px] z-dropdown"
-                            onClick={close}
+                            onClick={() => close(true)}
                         />
                     )}
                 </AnimatePresence>,
@@ -288,7 +299,7 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                         focus:outline-none
                                         ${state === 'idle' ? 'cursor-default' : 'cursor-text'}
                                     `}
-                                        placeholder="Search or ask anything..."
+                                        placeholder="Search meetings"
                                     />
                                 </div>
 
@@ -309,12 +320,8 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                         >
                                             <div className="w-[480px]">
                                                 <div className="border-t border-border-muted py-2">
-                                                    {/* Explore Section */}
+                                                    {/* Ask Section */}
                                                     <div className="px-3 py-1">
-                                                        <div className="text-[10px] font-semibold text-text-tertiary uppercase tracking-wider mb-1">
-                                                            Explore
-                                                        </div>
-
                                                         {/* AI Query Option */}
                                                         <motion.button
                                                             initial={{ opacity: 0, scale: 0.95 }}
@@ -334,33 +341,10 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                                             <div className="w-6 h-6 rounded-md bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shrink-0">
                                                                 <Sparkles size={12} className="text-white" />
                                                             </div>
-                                                            <span className="text-[13px] text-text-primary truncate">
-                                                                {query}
+                                                            <span className="min-w-0 flex-1 truncate text-[13px] text-text-primary">
+                                                                Ask Pika: {query}
                                                             </span>
-                                                        </motion.button>
-
-                                                        {/* Literal Search Option */}
-                                                        <motion.button
-                                                            initial={{ opacity: 0, scale: 0.95 }}
-                                                            animate={{ opacity: 1, scale: 1 }}
-                                                            transition={{ duration: 0.2 }}
-                                                            className={`
-                                                            w-full flex items-center gap-3 px-2 py-1.5 rounded-lg text-left
-                                                            transition-colors duration-100
-                                                            ${selectedIndex === 1
-                                                                    ? 'bg-bg-item-active'
-                                                                    : 'hover:bg-bg-item-hover'
-                                                                }
-                                                        `}
-                                                            onClick={() => handleSelect(1)}
-                                                            onMouseEnter={() => setSelectedIndex(1)}
-                                                        >
-                                                            <div className="w-6 h-6 rounded-md bg-bg-item-surface flex items-center justify-center shrink-0">
-                                                                <Search size={12} className="text-text-secondary" />
-                                                            </div>
-                                                            <span className="text-[13px] text-text-secondary">
-                                                                Search for <span className="text-text-primary">"{query}"</span>
-                                                            </span>
+                                                            <span className="shrink-0 text-[11px] text-text-tertiary">⌘↵</span>
                                                         </motion.button>
                                                     </div>
 
@@ -383,13 +367,13 @@ const TopSearchPill: React.FC<TopSearchPillProps> = ({
                                                                         className={`
                                                                         w-full flex items-center gap-3 px-2 py-1.5 rounded-lg text-left
                                                                         transition-colors duration-100
-                                                                        ${selectedIndex === index + 2
+                                                                        ${selectedIndex === index + 1
                                                                                 ? 'bg-bg-item-active'
                                                                                 : 'hover:bg-bg-item-hover'
                                                                             }
                                                                     `}
-                                                                        onClick={() => handleSelect(index + 2)}
-                                                                        onMouseEnter={() => setSelectedIndex(index + 2)}
+                                                                        onClick={() => handleSelect(index + 1)}
+                                                                        onMouseEnter={() => setSelectedIndex(index + 1)}
                                                                     >
                                                                         <div className="w-6 h-6 rounded-md bg-bg-item-surface flex items-center justify-center shrink-0">
                                                                             <FileText size={12} className="text-text-secondary" />

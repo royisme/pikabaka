@@ -1,5 +1,4 @@
 import React from 'react';
-import { Search } from 'lucide-react';
 
 export type TimeFilter = 'all' | 'today' | 'week' | 'month';
 
@@ -10,26 +9,17 @@ const FILTERS: Array<{ value: TimeFilter; label: string }> = [
     { value: 'month', label: 'This Month' },
 ];
 
-interface SearchToolbarProps {
-    query: string;
-    onQueryChange: (query: string) => void;
-    className?: string;
-}
-
-// The list's own filter: the top search pill answers through the assistant and does not narrow the rows.
-const SearchToolbar: React.FC<SearchToolbarProps> = ({ query, onQueryChange, className = '' }) => {
+// The one quiet line above the list while the top search field filters it.
+export const ResultsLine: React.FC<{ query: string; onClear: () => void }> = ({ query, onClear }) => {
+    const text = query.trim();
+    if (!text) return null;
     return (
-        <label className={`relative flex items-center ${className}`}>
-            <Search size={14} className="pointer-events-none absolute left-3 text-text-tertiary" />
-            <input
-                type="search"
-                value={query}
-                onChange={(event) => onQueryChange(event.target.value)}
-                placeholder="Search meetings..."
-                aria-label="Search meetings"
-                className="h-8 w-full rounded-lg border border-border-subtle bg-bg-input py-1 pl-8 pr-3 font-sans text-[13px] text-text-primary placeholder:text-text-tertiary focus:border-accent-primary/50 focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
-            />
-        </label>
+        <div className="mt-2 flex items-center gap-3 text-[13px] text-text-tertiary">
+            <span className="min-w-0 truncate">{`Results for "${text}"`}</span>
+            <button type="button" onClick={onClear} className="shrink-0 text-text-secondary transition-colors hover:text-text-primary">
+                Clear
+            </button>
+        </div>
     );
 };
 
@@ -51,5 +41,3 @@ export const TimeFilters: React.FC<{ filter: TimeFilter; onFilterChange: (filter
         })}
     </div>
 );
-
-export default SearchToolbar;

@@ -91,6 +91,12 @@ const getSearchableText = (meeting: Meeting) => [
     meeting.transcript?.map((entry) => `${entry.speaker} ${entry.text}`).join(' '),
 ].filter(Boolean).join(' ').toLowerCase();
 
+export const filterMeetings = (meetings: Meeting[], filter: TimeFilter, query: string) => meetings.filter((meeting) => {
+    if (!matchesTimeFilter(meeting, filter)) return false;
+    if (!query) return true;
+    return getSearchableText(meeting).includes(query);
+});
+
 const MeetingHistorySection: React.FC<MeetingHistorySectionProps> = ({
     meetings,
     query,
@@ -111,13 +117,7 @@ const MeetingHistorySection: React.FC<MeetingHistorySectionProps> = ({
         return () => window.clearTimeout(timer);
     }, [query]);
 
-    const filteredMeetings = useMemo(() => {
-        return meetings.filter((meeting) => {
-            if (!matchesTimeFilter(meeting, filter)) return false;
-            if (!debouncedQuery) return true;
-            return getSearchableText(meeting).includes(debouncedQuery);
-        });
-    }, [meetings, debouncedQuery, filter]);
+    const filteredMeetings = useMemo(() => filterMeetings(meetings, filter, debouncedQuery), [meetings, debouncedQuery, filter]);
 
     const buckets = useMemo(() => {
         return filteredMeetings.reduce((acc, meeting) => {
