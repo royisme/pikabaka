@@ -32,8 +32,8 @@ interface VirtualRowProps {
     onMenuEnteredChange: (entered: boolean) => void;
 }
 
-const ROW_HEIGHT = 132;
-const MAX_VIRTUAL_HEIGHT = 528;
+const ROW_HEIGHT = 56;
+const MAX_VIRTUAL_HEIGHT = 280;
 
 const VirtualMeetingRow = ({
     index,
@@ -80,18 +80,16 @@ const MeetingBucket: React.FC<MeetingBucketProps> = ({
     const listHeight = Math.min(meetings.length * ROW_HEIGHT, MAX_VIRTUAL_HEIGHT);
 
     return (
-        <section className="space-y-3">
+        <section>
             <button
                 type="button"
                 onClick={() => setIsExpanded((value) => !value)}
-                className="flex w-full items-center justify-between rounded-xl px-2 py-1 text-left transition-colors hover:bg-bg-elevated focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
+                className="flex w-full items-center gap-2 py-1.5 text-left text-xs font-semibold text-text-tertiary hover:text-text-secondary"
                 aria-expanded={isExpanded}
             >
-                <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-text-primary">{label}</h3>
-                    <span className="rounded-full bg-bg-input px-2 py-0.5 text-xs font-medium text-text-secondary">{meetings.length}</span>
-                </div>
-                <ChevronDown size={16} className={`text-text-tertiary transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                <span>{label}</span>
+                <span>{meetings.length}</span>
+                <ChevronDown size={12} className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
             </button>
 
             <AnimatePresence initial={false}>
@@ -123,21 +121,19 @@ const MeetingBucket: React.FC<MeetingBucketProps> = ({
                                 style={{ height: listHeight }}
                             />
                         ) : (
-                            <div className="space-y-3">
-                                {meetings.map((meeting) => (
-                                    <MeetingCard
-                                        key={meeting.id}
-                                        meeting={meeting}
-                                        onOpen={onOpenMeeting}
-                                        onExport={onExportMeeting}
-                                        onDelete={onDeleteMeeting}
-                                        activeMenuId={activeMenuId}
-                                        onMenuToggle={onMenuToggle}
-                                        menuEntered={menuEntered}
-                                        onMenuEnteredChange={onMenuEnteredChange}
-                                    />
-                                ))}
-                            </div>
+                            meetings.map((meeting) => (
+                                <MeetingCard
+                                    key={meeting.id}
+                                    meeting={meeting}
+                                    onOpen={onOpenMeeting}
+                                    onExport={onExportMeeting}
+                                    onDelete={onDeleteMeeting}
+                                    activeMenuId={activeMenuId}
+                                    onMenuToggle={onMenuToggle}
+                                    menuEntered={menuEntered}
+                                    onMenuEnteredChange={onMenuEnteredChange}
+                                />
+                            ))
                         )}
                     </motion.div>
                 )}
