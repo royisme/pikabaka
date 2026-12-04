@@ -8,18 +8,20 @@ import PromptsSettings from './PromptsSettings';
 import { primaryButton, secondaryButton } from './buttonStyles';
 
 type ModelUse = { connectionId: string; model: string; supportsImages?: boolean };
-type Job = 'chat' | 'summary' | 'agent';
+type Job = 'chat' | 'summary' | 'agent' | 'card';
 
-const jobs: Job[] = ['chat', 'summary', 'agent'];
-const labels = { chat: 'Quick answers', summary: 'Summaries', agent: 'Agent' };
+const jobs: Job[] = ['chat', 'summary', 'agent', 'card'];
+const labels = { chat: 'Quick answers', summary: 'Summaries', agent: 'Agent', card: 'Cards' };
 const descriptions = {
     chat: 'Answers in the overlay. The top-bar model selector switches this model.',
     summary: 'Meeting summaries and titles.',
     agent: 'The assistant you talk to during a meeting: it reads the transcript and can run commands you approve.',
+    card: 'The short suggestion Pika shows on its own when the other party asks something. It is read in a second or two, so pick a fast model that does not think.',
 };
 
 const readUse = (job: Job) => job === 'chat' ? window.electronAPI.chatModelGet()
     : job === 'summary' ? window.electronAPI.summaryModelGet()
+    : job === 'card' ? window.electronAPI.cardModelGet()
     : window.electronAPI.agentModelGet();
 
 /** The saved value is a query; what is typed is a draft over it until Save. */
@@ -30,11 +32,12 @@ const ModelUsesSettings: React.FC<{ job: Job }> = ({ job }) => {
         chat: useQuery<ModelUse>({ queryKey: ['chat-model'], queryFn: () => readUse('chat') }),
         summary: useQuery<ModelUse>({ queryKey: ['summary-model'], queryFn: () => readUse('summary') }),
         agent: useQuery<ModelUse>({ queryKey: ['agent-model'], queryFn: () => readUse('agent') }),
+        card: useQuery<ModelUse>({ queryKey: ['card-model'], queryFn: () => readUse('card') }),
     };
     const { data: saved, error } = uses[job];
-    // Summaries and the agent inherit quick answers only when their own connection is empty, as resolveModelUse does.
+    // Summaries and the agent inherit quick answers only when their own connection is empty, and cards inherit the agent first, as resolveModelUse does.
     const effective = (which: Job): ModelUse | undefined =>
-        which !== 'chat' && !uses[which].data?.connectionId ? uses.chat.data : uses[which].data;
+        uses[which].data?.connectionId || which === 'chat' ? uses[which].data : which === 'card' ? effective('agent') : uses.chat.data;
     const own = effective(job);
     const sharedWith = own?.connectionId && own.model
         ? jobs.filter(other => other !== job && effective(other)?.connectionId === own.connectionId && effective(other)?.model === own.model)
@@ -45,6 +48,7 @@ const ModelUsesSettings: React.FC<{ job: Job }> = ({ job }) => {
     const save = useMutation({ mutationFn: async (use: ModelUse) => {
             const result = await (job === 'chat' ? window.electronAPI.chatModelSet(use)
                 : job === 'summary' ? window.electronAPI.summaryModelSet(use)
+                : job === 'card' ? window.electronAPI.cardModelSet(use)
                 : window.electronAPI.agentModelSet(use));
             if (!result.success) throw new Error(result.error || 'Could not save');
         }, onSuccess: async () => {
@@ -75,7 +79,7 @@ const ModelUsesSettings: React.FC<{ job: Job }> = ({ job }) => {
                     id={job}
                     connectionId={value.connectionId}
                     model={value.model}
-                    emptyLabel={job === 'chat' ? 'Choose a connection' : 'Same as quick answers'}
+                    emptyLabel={job === 'chat' ? 'Choose a connection' : job === 'card' ? 'Same as agent' : 'Same as quick answers'}
                     onChange={(next) => { save.reset(); test.reset(); setDraft({ ...value, ...next }); }}
                 />
                 {job === 'agent' && value.connectionId && (
@@ -109,7 +113,7 @@ const ModelUsesSettings: React.FC<{ job: Job }> = ({ job }) => {
                         disabled={test.isPending || !saved}
                         className={secondaryButton}
                     >
-                        {test.isPending ? 'Testing…' : job === 'agent' ? 'Test agent model' : job === 'chat' ? 'Test quick answers model' : 'Test summaries model'}
+                        {test.isPending ? 'Testing…' : job === 'agent' ? 'Test agent model' : job === 'chat' ? 'Test quick answers model' : job === 'card' ? 'Test cards model' : 'Test summaries model'}
                     </button>
                     {(test.isError || tested) && (
                         <div role="status" className="rounded-lg border border-border-subtle bg-bg-input/50 px-3 py-2 space-y-1 break-words">

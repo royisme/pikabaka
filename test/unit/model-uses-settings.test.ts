@@ -37,6 +37,17 @@ t.test('Also used by names the other jobs that resolve to the same saved connect
     }
 });
 
+t.test('cards without a model of their own run on the agent row', async t => {
+    const uses = { chat: own, agent: other, card: { connectionId: '', model: '' } };
+    const agent = modelUsesHost('agent', uses);
+    t.teardown(agent.unmount);
+    t.ok(agent.html().includes('Also used by: Cards'));
+    const card = modelUsesHost('card', uses);
+    t.teardown(card.unmount);
+    t.ok(card.html().includes('Also used by: Agent'));
+    t.match(card.html(), 'Same as agent');
+});
+
 t.test('a job alone shows no Also used by line', async t => {
     for (const job of ['chat', 'summary', 'agent'] as const) {
         const host = modelUsesHost(job, { chat: own, summary: other, agent: { connectionId: 'invented-other', model: 'invented-agent-model' } });

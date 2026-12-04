@@ -81,15 +81,16 @@ export async function buildAgentModel(connection: Connection, modelId: string, s
   return { models, ref: { provider: connection.id, modelId }, supportsImages };
 }
 
-/** The agent's own choice, or the exact Quick answers connection and model when it inherits. */
+/** The agent's own choice, or the exact Quick answers connection and model when it inherits. A card runs on its own choice, with minimal reasoning and no images. */
 export async function resolveAgentModel(
   credentials: Pick<CredentialsManager, 'getAgentUse' | 'resolveModelUse'>,
+  job: 'agent' | 'card' = 'agent',
   lowReasoning = false,
 ): Promise<AgentModelResult> {
-  const resolved = credentials.resolveModelUse('agent');
+  const resolved = credentials.resolveModelUse(job);
   if ('error' in resolved) return { ok: false, reason: resolved.error };
   const use = credentials.getAgentUse();
-  return { ok: true, model: await buildAgentModel(resolved.connection, resolved.model, use.connectionId ? use.supportsImages : false, lowReasoning) };
+  return { ok: true, model: await buildAgentModel(resolved.connection, resolved.model, job === 'agent' && use.connectionId ? use.supportsImages : false, lowReasoning) };
 }
 
 // ---- The decision model behind the proactive gate (D4: configurable only) ----

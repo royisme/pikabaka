@@ -170,13 +170,13 @@ const ConnectionsSettings: React.FC<{ onChanged?: () => void }> = ({ onChanged }
     const navigation = useContext(ProviderNavigation);
     const connections = useQuery({ queryKey: ['ai-connections'], queryFn: () => window.electronAPI.aiConnectionsList() });
     const uses = useQuery({ queryKey: ['connection-uses'], queryFn: async () => {
-        const [chat, summary, agent, embedding, translation] = await Promise.all([
-            window.electronAPI.chatModelGet(), window.electronAPI.summaryModelGet(), window.electronAPI.agentModelGet(),
+        const [chat, summary, agent, card, embedding, translation] = await Promise.all([
+            window.electronAPI.chatModelGet(), window.electronAPI.summaryModelGet(), window.electronAPI.agentModelGet(), window.electronAPI.cardModelGet(),
             window.electronAPI.embeddingUseGet(), window.electronAPI.getTranscriptTranslationSettings(),
         ]);
         return [
             { name: 'Quick answers', connectionId: chat.connectionId }, { name: 'Summaries', connectionId: summary.connectionId },
-            { name: 'Agent', connectionId: agent.connectionId }, { name: 'Search index', connectionId: embedding.connectionId },
+            { name: 'Agent', connectionId: agent.connectionId }, { name: 'Cards', connectionId: card.connectionId }, { name: 'Search index', connectionId: embedding.connectionId },
             { name: 'Translation', connectionId: translation.provider },
         ];
     } });

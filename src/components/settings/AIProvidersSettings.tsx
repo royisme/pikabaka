@@ -12,6 +12,7 @@ export const AIProvidersSettings = ({ onOpenProviders }: { onOpenProviders: () =
             <ModelUsesSettings job="chat" />
             <ModelUsesSettings job="summary" />
             <ModelUsesSettings job="agent" />
+            <ModelUsesSettings job="card" />
             <WorkspaceSettings />
             <p className="text-xs text-text-secondary">The search index is under Knowledge.</p>
         </section>
