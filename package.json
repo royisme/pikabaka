@@ -41,8 +41,7 @@
     "release": "node scripts/release.js",
     "watch": "tsc -p electron/tsconfig.json --watch",
     "start": "pnpm run app:dev",
-    "dist": "pnpm run app:build",
-    "icons:generate": "node generate_icon.js"
+    "dist": "pnpm run app:build"
   },
   "build": {
     "generateUpdatesFilesForAllChannels": true,
