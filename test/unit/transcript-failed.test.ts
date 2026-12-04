@@ -39,8 +39,7 @@ const bar = (translationFailing: boolean) =>
     }),
   );
 
-t.test('the Translate button carries a triangle from 480px while translation fails', async (t) => {
+t.test('the Translate button carries a triangle at every width while translation fails', async (t) => {
   t.match(bar(true), /data-translation-failing="true"[^>]*>▲</);
-  t.match(bar(true), /min-\[480px\]:inline[^>]*>▲/);
   t.notMatch(bar(false), /data-translation-failing/);
 });

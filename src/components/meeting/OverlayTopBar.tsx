@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AudioLines, ChevronUp, Languages, Mic, MicOff, MoreHorizontal, Type } from 'lucide-react';
+import { AudioLines, ChevronUp, Languages, Mic, MicOff, MoreHorizontal } from 'lucide-react';
 import PopoverMenu, { type PopoverMenuItem } from '../ui/PopoverMenu';
 import { KeyBadge } from '../ui/KeyBadge';
 import type { AudioStatus } from '../../lib/audioStatus';
@@ -58,10 +58,32 @@ const barButton =
     'inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-full border overlay-hairline px-2 text-[11px] font-medium overlay-text-secondary hover:text-[var(--overlay-text-primary)] aria-pressed:text-[var(--overlay-text-primary)] aria-pressed:bg-[var(--overlay-chip-hover-bg)]';
 const iconButton = 'inline-flex h-7 w-7 items-center justify-center rounded-full overlay-icon-surface overlay-text-primary interaction-base interaction-press';
 
+type LanguageMenuInput = Pick<
+    OverlayTopBarProps,
+    | 'languageOptions' | 'theirLanguage' | 'myLanguage' | 'targetLanguage' | 'displayMode' | 'toggleOriginalKeys'
+    | 'onChangeSpokenLanguage' | 'onChangeTargetLanguage' | 'onToggleOriginal' | 'onSetUpTranslation'
+>;
+
+/** The language button's menu: the three language lists (each opens in place), Show original, and the set-up action. */
+export function languageMenuItems(input: LanguageMenuInput): PopoverMenuItem[] {
+    const { languageOptions, theirLanguage, myLanguage, targetLanguage, displayMode, toggleOriginalKeys } = input;
+    const nameOf = (value: string) => languageOptions.find((option) => option.value === value)?.label ?? value;
+    const choices = (current: string, choose: (value: string) => void): PopoverMenuItem[] =>
+        languageOptions.map((option) => ({ key: option.value, label: option.label, role: 'menuitemradio', checked: option.value === current, onSelect: () => choose(option.value) }));
+    return [
+        { key: 'their-language', label: 'Their language', hint: nameOf(theirLanguage), submenu: choices(theirLanguage, (value) => input.onChangeSpokenLanguage('them', value)) },
+        { key: 'my-language', label: 'My language', hint: nameOf(myLanguage), submenu: choices(myLanguage, (value) => input.onChangeSpokenLanguage('user', value)) },
+        { key: 'target-language', label: 'Translate into', hint: nameOf(targetLanguage), submenu: choices(targetLanguage, input.onChangeTargetLanguage) },
+        { key: 'original', label: 'Show original', role: 'menuitemcheckbox', checked: displayMode === 'both', hint: toggleOriginalKeys.length > 0 ? <KeyBadge keys={toggleOriginalKeys} /> : undefined, onSelect: input.onToggleOriginal, separatorBefore: true },
+        { key: 'translation-settings', label: 'Translation settings…', onSelect: input.onSetUpTranslation, separatorBefore: true },
+    ];
+}
+
 /**
- * The overlay's one bar: audio status on the left, translation controls and window controls on the
- * right. From 480px up Translate and Original are buttons; below it they live in the menu, so no
- * control is ever cut off. It replaces the floating pill and both zone headers.
+ * The overlay's one bar, and the window's drag handle: status, Translate and the language button on
+ * the left, the empty middle, then microphone, more, hide and Stop on the right. Every control is
+ * no-drag; the rest of the bar drags. Translate shows only its icon below 480px. It replaces the
+ * floating pill and both zone headers.
  */
 const OverlayTopBar: React.FC<OverlayTopBarProps> = ({
     status,
@@ -105,33 +127,7 @@ const OverlayTopBar: React.FC<OverlayTopBarProps> = ({
         return () => window.clearTimeout(timer);
     }, [confirmingQuit]);
 
-    const languageLabel = languageOptions.find((option) => option.value === targetLanguage)?.label;
-    const theirLanguageLabel = languageOptions.find((option) => option.value === theirLanguage)?.label;
-    const myLanguageLabel = languageOptions.find((option) => option.value === myLanguage)?.label;
-
-    const languageItems: PopoverMenuItem[] = languageOptions.map((option) => ({
-        key: option.value,
-        label: option.label,
-        role: 'menuitemradio',
-        checked: option.value === targetLanguage,
-        onSelect: () => onChangeTargetLanguage(option.value),
-    }));
-
-    const theirLanguageItems: PopoverMenuItem[] = languageOptions.map((option) => ({
-        key: option.value,
-        label: option.label,
-        role: 'menuitemradio',
-        checked: option.value === theirLanguage,
-        onSelect: () => onChangeSpokenLanguage('them', option.value),
-    }));
-
-    const myLanguageItems: PopoverMenuItem[] = languageOptions.map((option) => ({
-        key: option.value,
-        label: option.label,
-        role: 'menuitemradio',
-        checked: option.value === myLanguage,
-        onSelect: () => onChangeSpokenLanguage('user', option.value),
-    }));
+    const nameOf = (value: string) => languageOptions.find((option) => option.value === value)?.label ?? value;
 
     const talk = interpreting && interpreting.phase !== 'off' && onToggleTalk ? interpreting : undefined;
     const talkListening = talk?.phase === 'listening';
@@ -146,14 +142,6 @@ const OverlayTopBar: React.FC<OverlayTopBarProps> = ({
             : []),
         ...(hasRows && status.action === 'fix-audio'
             ? [{ key: 'fix', label: 'Fix audio', onSelect: onFixAudio, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem]
-            : []),
-        ...(translationConfigured
-            ? [
-                  { key: 'translate', label: 'Translate', role: 'menuitemcheckbox', checked: translationEnabled, hint: toggleTranslationKeys.length > 0 ? <KeyBadge keys={toggleTranslationKeys} /> : undefined, onSelect: onToggleTranslation, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem,
-                  { key: 'their-language', label: `Their language: ${shortLanguageLabel(theirLanguage, theirLanguageLabel)}`, onSelect: () => { void window.electronAPI?.openSettingsSection('audio'); }, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem,
-                  { key: 'my-language', label: `You speak: ${shortLanguageLabel(myLanguage, myLanguageLabel)}`, onSelect: () => { void window.electronAPI?.openSettingsSection('audio'); }, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem,
-                  { key: 'original', label: 'Show original', role: 'menuitemcheckbox', checked: displayMode === 'both', hint: toggleOriginalKeys.length > 0 ? <KeyBadge keys={toggleOriginalKeys} /> : undefined, onSelect: onToggleOriginal, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem,
-              ]
             : []),
         { key: 'model', label: `Model: ${modelName}`, onSelect: onOpenModelSelector, separatorBefore: true },
         { key: 'settings', label: 'Settings', onSelect: onOpenSettings },
@@ -182,56 +170,35 @@ const OverlayTopBar: React.FC<OverlayTopBarProps> = ({
                 </button>
             )}
 
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                {translationConfigured ? (
-                    <>
-                        <button
-                            type="button"
-                            aria-pressed={translationEnabled}
-                            aria-label={translationFailing ? 'Translate, translation failing' : 'Translate'}
-                            title={translationFailing ? 'Translation is failing' : 'Translate'}
-                            onClick={onToggleTranslation}
-                            className={`no-drag hidden min-[560px]:inline-flex ${barButton}`}
-                        >
-                            <Languages className="h-3 w-3" aria-hidden="true" />
-                            <span>Translate</span>
-                            {translationFailing && <span aria-hidden="true" data-translation-failing="true" className="hidden text-state-danger-strong min-[480px]:inline">▲</span>}
-                        </button>
-                        <PopoverMenu
-                            label="Their language"
-                            trigger={<span>Them {shortLanguageLabel(theirLanguage, theirLanguageLabel)} ▾</span>}
-                            triggerClassName={`no-drag hidden min-[560px]:inline-flex ${barButton}`}
-                            items={theirLanguageItems}
-                        />
-                        <PopoverMenu
-                            label="You speak"
-                            trigger={<span>You {shortLanguageLabel(myLanguage, myLanguageLabel)} ▾</span>}
-                            triggerClassName={`no-drag hidden min-[560px]:inline-flex ${barButton}`}
-                            items={myLanguageItems}
-                        />
-                        <PopoverMenu
-                            label={`Translate into ${languageLabel ?? targetLanguage}`}
-                            trigger={<span>→ {shortLanguageLabel(targetLanguage, languageLabel)} ▾</span>}
-                            triggerClassName={`no-drag ${barButton}`}
-                            items={languageItems}
-                        />
-                        <button
-                            type="button"
-                            aria-pressed={displayMode === 'both'}
-                            aria-label="Show original"
-                            title="Show original"
-                            onClick={onToggleOriginal}
-                            className={`no-drag hidden min-[560px]:inline-flex ${barButton}`}
-                        >
-                            <Type className="h-3 w-3" aria-hidden="true" />
-                            <span>Original</span>
-                        </button>
-                    </>
-                ) : (
-                    <button type="button" onClick={onSetUpTranslation} className={`no-drag ${barButton}`}>
-                        Set up translation
+            {translationConfigured ? (
+                <>
+                    <button
+                        type="button"
+                        aria-pressed={translationEnabled}
+                        aria-label={translationFailing ? 'Translate, translation failing' : 'Translate'}
+                        title={translationFailing ? 'Translation is failing' : `Translate${toggleTranslationKeys.length > 0 ? ` · ${toggleTranslationKeys.join('')}` : ''}`}
+                        onClick={onToggleTranslation}
+                        className={`no-drag shrink-0 ${barButton}`}
+                    >
+                        <Languages className="h-3 w-3" aria-hidden="true" />
+                        <span className="hidden min-[480px]:inline">Translate</span>
+                        {translationFailing && <span aria-hidden="true" data-translation-failing="true" className="text-state-danger-strong">▲</span>}
                     </button>
-                )}
+                    <PopoverMenu
+                        label={`Languages: ${nameOf(theirLanguage)} to ${nameOf(targetLanguage)}`}
+                        trigger={<span>{shortLanguageLabel(theirLanguage, nameOf(theirLanguage))} → {shortLanguageLabel(targetLanguage, nameOf(targetLanguage))} ▾</span>}
+                        triggerClassName={`no-drag shrink-0 ${barButton}`}
+                        items={languageMenuItems({ languageOptions, theirLanguage, myLanguage, targetLanguage, displayMode, toggleOriginalKeys, onChangeSpokenLanguage, onChangeTargetLanguage, onToggleOriginal, onSetUpTranslation })}
+                        align="left"
+                    />
+                </>
+            ) : (
+                <button type="button" onClick={onSetUpTranslation} className={`no-drag shrink-0 ${barButton}`}>
+                    Set up translation
+                </button>
+            )}
+
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
                 {talk && onToggleTalk && (
                     <button
                         type="button"
