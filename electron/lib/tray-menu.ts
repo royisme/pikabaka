@@ -5,10 +5,6 @@ import { KeybindManager } from "../services/KeybindManager"
 import type { AppState } from "../main"
 import { takeScreenshot } from "./screenshot-capture"
 
-export function createTray(appState: AppState): void {
-  showTray(appState);
-}
-
 export function showTray(appState: AppState): void {
   const state = appState as any;
 
