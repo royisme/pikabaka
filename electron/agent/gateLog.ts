@@ -24,6 +24,10 @@ export interface CardOutcome {
   /** The provider's stop reason (`length` means the reply was cut off) and the tokens it produced. */
   stop?: string;
   tokens?: number;
+  /** The host refused the minimal-reasoning request and the card came from a plain one. */
+  plain?: true;
+  /** The HTTP status of a failed request, when the provider's message carried one. */
+  status?: number;
 }
 
 export function appendCardOutcome(userDataDir: string, outcome: CardOutcome): void {

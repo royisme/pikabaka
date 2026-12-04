@@ -2,7 +2,7 @@ import t from 'tap';
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { runAssist } from '../../electron/agent/assist';
+import { runAssist, runAssistWithFallback } from '../../electron/agent/assist';
 import { appendCardOutcome, appendGateDecision, gateLogFile, readGateDecisions } from '../../electron/agent/gateLog';
 import type { GateDecision } from '../../electron/agent/gate';
 import type { AgentModel } from '../../electron/agent/models';
@@ -110,4 +110,19 @@ t.test('a card outcome is one id-and-number line that decision readers skip', as
     t.ok(decisions.every(entry => entry.outcome === 'shown'));
     // The limit counts decisions, not card lines.
     t.same((await readGateDecisions(dir, 'meeting-1', 1)).map(entry => entry.segmentId), ['seg-b']);
+});
+
+t.test('a host that refuses the minimal-reasoning request gets the card from the plain model', async t => {
+    const signal = new AbortController().signal;
+    const refused = fakeModel({ stopReason: 'error', errorMessage: '400 Unsupported parameter' });
+    const result = await runAssistWithFallback(refused, async () => fakeModel({ text: 'Yes, at nine.' }), input, signal);
+    t.equal(result.text, 'Yes, at nine.');
+    t.equal(result.plain, true);
+
+    const first = await runAssistWithFallback(fakeModel({ text: 'Yes.' }), async () => { throw new Error('not asked'); }, input, signal);
+    t.equal(first.plain, undefined);
+
+    // A wrong key or a rate limit fails the same way without reasoning: no second request.
+    await t.rejects(runAssistWithFallback(fakeModel({ stopReason: 'error', errorMessage: '401 Unauthorized' }), async () => { throw new Error('not asked'); }, input, signal), /401/);
+    await t.rejects(runAssistWithFallback(refused, async () => undefined, input, signal), /400/);
 });
