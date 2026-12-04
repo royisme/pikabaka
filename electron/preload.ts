@@ -14,15 +14,10 @@ const api = {
   getRecognitionLanguages: () => ipcRenderer.invoke("get-recognition-languages"),
   takeScreenshot: () => ipcRenderer.invoke("take-screenshot"),
   takeSelectiveScreenshot: () => ipcRenderer.invoke("take-selective-screenshot"),
-  getScreenshots: () => ipcRenderer.invoke("get-screenshots"),
-  deleteScreenshot: (path) =>
-    ipcRenderer.invoke("delete-screenshot", path),
 
   // Event listeners
   onScreenshotTaken: (callback) => on("screenshot-taken", callback),
   onScreenshotAttached: (callback) => on("screenshot-attached", callback),
-  onCaptureAndProcess: (callback) => on("capture-and-process", callback),
-  onSolutionsReady: (callback) => on("solutions-ready", callback),
   moveWindowLeft: () => ipcRenderer.invoke("move-window-left"),
   moveWindowRight: () => ipcRenderer.invoke("move-window-right"),
   moveWindowUp: () => ipcRenderer.invoke("move-window-up"),
@@ -32,23 +27,18 @@ const api = {
   windowClose: () => ipcRenderer.invoke("window-close"),
   windowIsMaximized: () => ipcRenderer.invoke("window-is-maximized"),
 
-  analyzeImageFile: (path) => ipcRenderer.invoke("analyze-image-file", path),
   quitApp: () => ipcRenderer.invoke("quit-app"),
   toggleWindow: () => ipcRenderer.invoke("toggle-window"),
   showWindow: (inactive) => ipcRenderer.invoke("show-window", inactive),
   hideWindow: () => ipcRenderer.invoke("hide-window"),
-  showOverlay: () => ipcRenderer.invoke("show-overlay"),
-  hideOverlay: () => ipcRenderer.invoke("hide-overlay"),
   getMeetingActive: () => ipcRenderer.invoke("get-meeting-active"),
   onMeetingStateChanged: (callback) => on('meeting-state-changed', callback),
   onWindowMaximizedChanged: (callback) => on('window-maximized-changed', callback),
   onEnsureExpanded: (callback) => on('ensure-expanded', callback),
-  toggleAdvancedSettings: () => ipcRenderer.invoke("toggle-advanced-settings"),
   openExternal: (url) => ipcRenderer.invoke("open-external", url),
   setUndetectable: (state) => ipcRenderer.invoke("set-undetectable", state),
   getUndetectable: () => ipcRenderer.invoke("get-undetectable"),
   setOverlayMousePassthrough: (enabled) => ipcRenderer.invoke("set-overlay-mouse-passthrough", enabled),
-  toggleOverlayMousePassthrough: () => ipcRenderer.invoke("toggle-overlay-mouse-passthrough"),
   getOverlayMousePassthrough: () => ipcRenderer.invoke("get-overlay-mouse-passthrough"),
   setOpenAtLogin: (open) => ipcRenderer.invoke("set-open-at-login", open),
   getOpenAtLogin: () => ipcRenderer.invoke("get-open-at-login"),
@@ -130,14 +120,11 @@ const api = {
 
   // Native Audio Service Events
   onNativeAudioTranscript: (callback) => on("native-audio-transcript", callback),
-  onNativeAudioSuggestion: (callback) => on("native-audio-suggestion", callback),
   onNativeAudioConnected: (callback) => on("native-audio-connected", callback),
   onNativeAudioDisconnected: (callback) => on("native-audio-disconnected", callback),
   onSuggestionGenerated: (callback) => on("suggestion-generated", callback),
   onSuggestionProcessingStart: (callback) => on("suggestion-processing-start", callback),
   onSuggestionError: (callback) => on("suggestion-error", callback),
-  generateSuggestion: (context, lastQuestion) =>
-    ipcRenderer.invoke("generate-suggestion", context, lastQuestion),
 
   getNativeAudioStatus: () => ipcRenderer.invoke("native-audio-status"),
   getInputDevices: () => ipcRenderer.invoke("get-input-devices"),
@@ -160,18 +147,13 @@ const api = {
   setAnswerStyle: (style) => ipcRenderer.invoke("set-answer-style", style),
 
   // Intelligence Mode IPC
-  generateAssist: () => ipcRenderer.invoke("generate-assist"),
   generateAsk: () => ipcRenderer.invoke("generate-ask"),
   generateFollowUp: (intent, userRequest) => ipcRenderer.invoke("generate-follow-up", intent, userRequest),
   generateCatchUp: () => ipcRenderer.invoke("generate-catch-up"),
-  submitManualQuestion: (question) => ipcRenderer.invoke("submit-manual-question", question),
-  getIntelligenceContext: () => ipcRenderer.invoke("get-intelligence-context"),
-  resetIntelligence: () => ipcRenderer.invoke("reset-intelligence"),
 
   // Meeting Lifecycle
   startMeeting: (metadata) => ipcRenderer.invoke("start-meeting", metadata),
   endMeeting: () => ipcRenderer.invoke("end-meeting"),
-  finalizeMicSTT: () => ipcRenderer.invoke("finalize-mic-stt"),
   getRecentMeetings: () => ipcRenderer.invoke("get-recent-meetings"),
   getMeetingDetails: (id) => ipcRenderer.invoke("get-meeting-details", id),
   updateMeetingTitle: (id, title) => ipcRenderer.invoke("update-meeting-title", { id, title }),
@@ -191,9 +173,7 @@ const api = {
   onIntelligenceCatchUp: (callback) => on("intelligence-catch-up", callback),
   onIntelligenceAskToken: (callback) => on("intelligence-ask-token", callback),
   onIntelligenceAsk: (callback) => on("intelligence-ask", callback),
-  onIntelligenceManualStarted: (callback) => on("intelligence-manual-started", callback),
   onIntelligenceManualResult: (callback) => on("intelligence-manual-result", callback),
-  onIntelligenceModeChanged: (callback) => on("intelligence-mode-changed", callback),
   onIntelligenceError: (callback) => on("intelligence-error", callback),
   onSessionReset: (callback) => on("session-reset", callback),
 
@@ -226,10 +206,6 @@ const api = {
   stopAudioTest: () => ipcRenderer.invoke('stop-audio-test'),
   onAudioTestLevel: (callback) => on('audio-test-level', callback),
 
-  // Database
-  flushDatabase: () => ipcRenderer.invoke('flush-database'),
-
-
 
   getMicrophoneMuted: () => ipcRenderer.invoke('get-microphone-muted'),
   setMicrophoneMuted: (muted) => ipcRenderer.invoke('set-microphone-muted', muted),
@@ -261,15 +237,11 @@ const api = {
   getUpdateState: () => ipcRenderer.invoke("get-update-state"),
   setAutoCheckUpdates: (enabled) => ipcRenderer.invoke("set-auto-check-updates", enabled),
   checkForUpdates: () => ipcRenderer.invoke("check-for-updates"),
-  downloadUpdate: () => ipcRenderer.invoke("download-update"),
   testReleaseFetch: () => ipcRenderer.invoke("test-release-fetch"),
 
   // RAG API
-  ragQueryMeeting: (meetingId, query) => ipcRenderer.invoke('rag:query-meeting', { meetingId, query }),
   ragQueryLive: (query) => ipcRenderer.invoke('rag:query-live', { query }),
   ragQueryGlobal: (query) => ipcRenderer.invoke('rag:query-global', { query }),
-  ragCancelQuery: (options) => ipcRenderer.invoke('rag:cancel-query', options),
-  ragIsMeetingProcessed: (meetingId) => ipcRenderer.invoke('rag:is-meeting-processed', meetingId),
   ragGetQueueStatus: () => ipcRenderer.invoke('rag:get-queue-status'),
   ragRetryEmbeddings: () => ipcRenderer.invoke('rag:retry-embeddings'),
   
@@ -299,21 +271,11 @@ const api = {
   // Global shortcut listener — fired stealthily from main process without focusing the window
   onGlobalShortcut: (callback) => on('global-shortcut', callback),
 
-  // Donation API
-  getDonationStatus: () => ipcRenderer.invoke("get-donation-status"),
-  markDonationToastShown: () => ipcRenderer.invoke("mark-donation-toast-shown"),
-  setDonationComplete: () => ipcRenderer.invoke('set-donation-complete'),
-
   // Imported documents
   knowledgeListDocuments: () => ipcRenderer.invoke('knowledge:list-documents'),
   knowledgeImportDocument: () => ipcRenderer.invoke('knowledge:import-document'),
   knowledgeRemoveDocument: (id) => ipcRenderer.invoke('knowledge:remove-document', id),
   knowledgeReindexDocument: (id) => ipcRenderer.invoke('knowledge:reindex-document', id),
-  // License Management
-  licenseActivate: (key) => ipcRenderer.invoke('license:activate', key),
-  licenseCheckPremium: () => ipcRenderer.invoke('license:check-premium'),
-  licenseDeactivate: () => ipcRenderer.invoke('license:deactivate'),
-  licenseGetHardwareId: () => ipcRenderer.invoke('license:get-hardware-id'),
 
   // Overlay Opacity (Stealth Mode)
   setOverlayOpacity: (opacity) => ipcRenderer.invoke('set-overlay-opacity', opacity),
@@ -322,9 +284,6 @@ const api = {
   // Verbose / Debug Logging
   getVerboseLogging: () => ipcRenderer.invoke('get-verbose-logging'),
   setVerboseLogging: (enabled) => ipcRenderer.invoke('set-verbose-logging', enabled),
-  
-  // Arch
-  getArch: () => ipcRenderer.invoke('get-arch'),
 
   // Cropper API
   cropperConfirmed: (bounds) => ipcRenderer.send('cropper-confirmed', bounds),
@@ -336,7 +295,6 @@ const api = {
   agentSubmit: (payload) =>
     ipcRenderer.invoke('agent-submit', payload),
   agentAbort: () => ipcRenderer.invoke('agent-abort'),
-  agentGetThread: () => ipcRenderer.invoke('agent-get-thread'),
   onAgentEvent: (callback) => on('agent-event', callback),
 
   // Platform

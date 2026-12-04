@@ -2,7 +2,7 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai"
 import OpenAI from "openai"
 import Anthropic from "@anthropic-ai/sdk"
 import fs from "fs"
-import { systemPrompt, taskPrompt } from "../llm/prompts"
+import { systemPrompt } from "../llm/prompts"
 import { openAiRoot, type Connection } from '../services/aiConnections';
 import { redactConnectionError } from '../services/connectionSecrets';
 import { CredentialsManager } from '../services/CredentialsManager';
@@ -358,53 +358,6 @@ export class LLMHelper {
     return clean;
   }
 
-  public async analyzeImageFiles(imagePaths: string[]) {
-    try {
-      const prompt = `Describe the content of ${imagePaths.length > 1 ? 'these images' : 'this image'} in a short, concise answer. If it contains code or a problem, solve it.`;
-      const text = await this.generateWithVisionFallback(taskPrompt('assist'), prompt, imagePaths);
-
-      return { text: text, timestamp: Date.now() };
-
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  /**
-   * Generate a suggestion based on conversation transcript - Pika-style
-   * Uses the Quick answers model to reason about what the user should say
-   * @param context - The full conversation transcript
-   * @param lastQuestion - The most recent question from the other party
-   * @returns Suggested response for the user
-   */
-  public async generateSuggestion(context: string, lastQuestion: string): Promise<string> {
-    const basePrompt = `You are an expert communication coach. Based on the conversation transcript, provide a concise, natural response the user could say.
-
-RULES:
-- Be direct and conversational
-- Keep responses under 3 sentences unless complexity requires more  
-- Focus on answering the specific question asked
-- If it's a technical question, provide a clear, structured answer
-- Do NOT preface with "You could say" or similar - just give the answer directly
-- If unsure, answer briefly and confidently anyway.
-- Never hedge.
-- Never say "it depends".
-
-CONVERSATION SO FAR:
-${context}
-
-LATEST QUESTION FROM THE OTHER PARTY:
-${lastQuestion}
-
-ANSWER DIRECTLY:`;
-
-    // Apply language instruction so this path honurs the user's language setting
-    const systemPrompt = this.injectLanguageInstruction(basePrompt);
-
-    const text = await this.generateViaConnectionChat({ systemPrompt: '', userContent: systemPrompt });
-    return this.processResponse(text);
-  }
-
   public setKnowledgeOrchestrator(orchestrator: KnowledgeOrchestrator): void {
     this.knowledgeOrchestrator = orchestrator;
     console.log('[LLMHelper] KnowledgeOrchestrator attached');
@@ -442,51 +395,6 @@ ANSWER DIRECTLY:`;
     const language = answerLanguageInstruction(this.aiResponseLanguage, cm.getSttLanguageUser(), scenario.answerLanguage);
     const style = speakingStyleInstruction(cm.getAnswerStyle());
     return `${language?.header ?? ''}${scenario.header}${style.header}${systemPrompt}${style.footer}${language?.footer ?? ''}`;
-  }
-
-  public async chatWithGemini(message: string, imagePaths?: string[], context?: string, skipSystemPrompt: boolean = false): Promise<string> {
-    const sources = getAnswerSources();
-    try {
-      console.log('[LLMHelper] chatWithGemini called')
-      const documents = sources.materials ? this.knowledgeOrchestrator?.prepareDocumentContext(message) : null;
-
-      // ============================================================
-      // MATERIALS INTERCEPT
-      // With the materials switch on, saved notes can sharpen the answer.
-      // ============================================================
-      if (sources.materials && this.knowledgeOrchestrator) {
-        try {
-          const knowledgeResult = await this.knowledgeOrchestrator.processQuestion(message, documents?.queryEmbedding);
-          if (knowledgeResult) {
-            // Inject knowledge system prompt and context
-            if (!skipSystemPrompt && knowledgeResult.systemPromptInjection) {
-              skipSystemPrompt = false; // ensure we use the knowledge prompt
-              // Prepend knowledge context to existing context
-              if (knowledgeResult.contextBlock) {
-                context = context
-                  ? `${knowledgeResult.contextBlock}\n\n${context}`
-                  : knowledgeResult.contextBlock;
-              }
-            }
-          }
-        } catch (knowledgeError: unknown) {
-          console.warn('[LLMHelper] Materials intercept failed, falling back to normal:', classifyTranslationError(knowledgeError));
-        }
-      }
-
-      const documentContext = await documents?.contextBlock;
-      if (documentContext) context = context ? `${documentContext}\n\n${context}` : documentContext;
-
-      const use = CredentialsManager.getInstance().resolveModelUse('chat');
-      if ('error' in use) throw new Error(use.error);
-      const prompt = this.injectLanguageInstruction(systemPrompt());
-      const userContent = context
-        ? `CONTEXT:\n${context}\n\nUSER QUESTION:\n${message}`
-        : message;
-      return this.processResponse(await this.generateViaConnectionChat({ systemPrompt: skipSystemPrompt ? '' : prompt, userContent, imagePaths }));
-    } catch (error) {
-      throw error;
-    }
   }
 
   /** Structured JSON tasks use the Quick answers model. */

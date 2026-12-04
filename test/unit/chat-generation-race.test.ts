@@ -29,7 +29,7 @@ function load(state: unknown) {
     return handlers;
 }
 
-function appState(options: { active: () => boolean; answer: () => Promise<string>; tokens: () => AsyncGenerator<string> }) {
+function appState(options: { active: () => boolean; tokens: () => AsyncGenerator<string> }) {
     const writes: string[] = [];
     const state = {
         writes,
@@ -44,7 +44,6 @@ function appState(options: { active: () => boolean; answer: () => Promise<string
         processingHelper: {
             getLLMHelper: () => ({
                 streamChat: options.tokens,
-                chatWithGemini: options.answer,
             }),
         },
     };
@@ -55,7 +54,6 @@ t.test('a stream whose meeting ended sends no further token and no done', async 
     let active = true;
     const state = appState({
         active: () => active,
-        answer: async () => 'Invented answer.',
         tokens: async function* () {
             yield 'Invented first token.';
             active = false; // the user ends the meeting while the model is still talking
@@ -74,26 +72,10 @@ t.test('a stream whose meeting ended sends no further token and no done', async 
     t.same(state.writes.filter(write => write.startsWith('assistant:') || write === 'usage'), [], 'the answer and its usage stay out of the ended meeting');
 });
 
-t.test('a non-stream answer that arrives after the meeting ended writes nothing', async t => {
-    let active = true;
-    const state = appState({
-        active: () => active,
-        answer: async () => { active = false; return 'Invented late answer.'; },
-        tokens: async function* () {},
-    });
-    const handlers = load(state);
-
-    const result = await handlers['gemini-chat']({ sender: { send: () => {} } }, 'Invented question.');
-
-    t.equal(result, 'Invented late answer.', 'the caller still gets its text');
-    t.same(state.writes, [], 'no transcript row, no assistant message and no usage are written');
-});
-
 t.test('a stream that ends naturally after the meeting ended sends no done and writes nothing', async t => {
     let active = true;
     const state = appState({
         active: () => active,
-        answer: async () => 'Invented answer.',
         tokens: async function* () {
             yield 'Invented only token.';
             active = false; // the meeting ends, then the provider finishes without another token

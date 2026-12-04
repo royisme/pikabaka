@@ -5,7 +5,7 @@
 import { EventEmitter } from 'events';
 import { LLMHelper } from './LLMHelper';
 import { SessionTracker, TranscriptSegment } from './SessionTracker';
-import { AnswerLLM, AssistLLM, AskLLM, FollowUpLLM, RecapLLM } from '../llm';
+import { AskLLM, FollowUpLLM, RecapLLM } from '../llm';
 
 // Mode types
 export type IntelligenceMode = 'idle' | 'assist' | 'follow_up' | 'catch_up' | 'ask' | 'manual';
@@ -52,8 +52,6 @@ export class IntelligenceEngine extends EventEmitter {
     private activeMode: IntelligenceMode = 'idle';
 
     // Mode-specific LLMs
-    private answerLLM: AnswerLLM | null = null;
-    private assistLLM: AssistLLM | null = null;
     private askLLM: AskLLM | null = null;
     private followUpLLM: FollowUpLLM | null = null;
     private recapLLM: RecapLLM | null = null;
@@ -93,8 +91,6 @@ export class IntelligenceEngine extends EventEmitter {
      */
     initializeLLMs(): void {
         console.log(`[IntelligenceEngine] Initializing LLMs with LLMHelper`);
-        this.answerLLM = new AnswerLLM(this.llmHelper);
-        this.assistLLM = new AssistLLM(this.llmHelper);
         this.askLLM = new AskLLM(this.llmHelper);
         this.followUpLLM = new FollowUpLLM(this.llmHelper);
         this.recapLLM = new RecapLLM(this.llmHelper);
@@ -129,61 +125,6 @@ export class IntelligenceEngine extends EventEmitter {
     // ============================================
     // Mode Executors
     // ============================================
-
-    /**
-     * MODE 1: Assist (Passive)
-     * Low-priority observational insights
-     */
-    async runAssistMode(): Promise<string | null> {
-        if (this.activeMode !== 'idle' && this.activeMode !== 'assist') {
-            return null;
-        }
-
-        const isCurrent = this.beginRun();
-
-        if (this.assistCancellationToken) {
-            this.assistCancellationToken.abort();
-        }
-
-        this.assistCancellationToken = new AbortController();
-        this.setMode('assist');
-
-        try {
-            if (!this.assistLLM) {
-                this.setMode('idle');
-                return null;
-            }
-
-            const context = this.session.getFormattedContext(60);
-            if (!context) {
-                this.setMode('idle');
-                return null;
-            }
-
-            const insight = await this.assistLLM.generate(context);
-
-            // A stale run says nothing and leaves the mode of the newer run alone.
-            if (!isCurrent()) return null;
-            if (this.assistCancellationToken?.signal.aborted) {
-                return null;
-            }
-
-            if (insight) {
-                this.emit('assist_update', insight);
-            }
-            this.setMode('idle');
-            return insight;
-
-        } catch (error) {
-            if (!isCurrent()) return null;
-            if ((error as Error).name === 'AbortError') {
-                return null;
-            }
-            this.emit('error', error as Error, 'assist');
-            this.setMode('idle');
-            return null;
-        }
-    }
 
     /**
      * MODE 3: Follow-Up (Refinement)
@@ -381,49 +322,6 @@ export class IntelligenceEngine extends EventEmitter {
         } catch (error) {
             if (!isCurrent()) return null;
             this.emit('error', error as Error, 'ask');
-            this.setMode('idle');
-            return null;
-        }
-    }
-
-    /**
-     * MODE 5: Manual Answer (Fallback)
-     * Explicit bypass when auto-detection fails
-     */
-    async runManualAnswer(question: string): Promise<string | null> {
-        this.emit('manual_answer_started');
-        const isCurrent = this.beginRun();
-        this.setMode('manual');
-
-        try {
-            if (!this.answerLLM) {
-                this.setMode('idle');
-                return null;
-            }
-
-            const context = this.session.getFormattedContext(120);
-            const answer = await this.answerLLM.generate(question, context);
-
-            // A stale run writes nothing: no session row, no usage, no answer, no mode change.
-            if (!isCurrent()) return null;
-            if (answer) {
-                this.session.addAssistantMessage(answer);
-                this.emit('manual_answer_result', answer, question);
-
-                this.session.pushUsage({
-                    type: 'chat',
-                    timestamp: Date.now(),
-                    question: question,
-                    answer: answer
-                });
-            }
-
-            this.setMode('idle');
-            return answer;
-
-        } catch (error) {
-            if (!isCurrent()) return null;
-            this.emit('error', error as Error, 'manual');
             this.setMode('idle');
             return null;
         }

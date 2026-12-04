@@ -164,16 +164,14 @@ for (const available of [true, false]) {
     });
 }
 
-t.test('live and viewed-meeting IPC and scoped smart queries retain meeting context with meetings off', async t => {
+t.test('live IPC and scoped smart queries retain meeting context with meetings off', async t => {
     const f = retrieval(t);
     f.manager.set('answerUsesMeetings', false);
-    for (const channel of ['rag:query-live', 'rag:query-meeting']) {
-        t.same(await f.invoke(channel, { query: 'What was the amber plan?', meetingId: 'saved-open' }), { success: true });
-    }
+    t.same(await f.invoke('rag:query-live', { query: 'What was the amber plan?', meetingId: 'saved-open' }), { success: true });
     t.equal(await collect(f.rag.query('What did they say?', 'saved-open')), 'Invented model reply.');
-    t.equal(f.prompts.length, 3);
+    t.equal(f.prompts.length, 2);
     for (const prompt of f.prompts) t.match(prompt, pastText);
-    t.same(f.counts(), [3, 0, 3]);
+    t.same(f.counts(), [2, 0, 2]);
 });
 
 const noteText = 'Invented violet material fact.';
@@ -210,73 +208,68 @@ async function knowledge(t: Test, native = false) {
     Reflect.set(helper, 'streamViaConnectionChat', async function* (_connection: unknown, _model: string, system: string, user: string) {
         prompts.push(`${system}\n${user}`); yield 'Invented model reply.';
     });
-    const ask = (stream: boolean, question = 'Explain the invented violet plan') => stream
-        ? collect(helper.streamChat(question, undefined, 'Invented live transcript context.'))
-        : helper.chatWithGemini(question, undefined, 'Invented live transcript context.');
+    const ask = (question = 'Explain the invented violet plan') =>
+        collect(helper.streamChat(question, undefined, 'Invented live transcript context.'));
     return { ...s, db, knowledgeDb: manager, orchestrator, helper, prompts, ask };
 }
 
 for (const native of [false, true]) {
-    for (const stream of [false, true]) {
-        t.test(`${native ? 'native' : 'JS'} ${stream ? 'stream' : 'non-stream'} notes contribute only with the materials switch on, and a dormant profile setting is unread`, async t => {
-            const f = await knowledge(t, native);
-            t.match(await f.ask(stream), 'Invented model reply.');
-            t.notMatch(f.prompts.join('\n'), noteText, 'materials are off by default');
-            t.equal(f.orchestrator.getNotes(), noteText, 'the notes are saved and searchable');
+    t.test(`${native ? 'native' : 'JS'} stream notes contribute only with the materials switch on, and a dormant profile setting is unread`, async t => {
+        const f = await knowledge(t, native);
+        t.match(await f.ask(), 'Invented model reply.');
+        t.notMatch(f.prompts.join('\n'), noteText, 'materials are off by default');
+        t.equal(f.orchestrator.getNotes(), noteText, 'the notes are saved and searchable');
 
-            f.manager.set('answerUsesProfile', true);
-            f.prompts.length = 0;
-            t.match(await f.ask(stream), 'Invented model reply.');
-            t.notMatch(f.prompts.join('\n'), noteText, 'the stored profile setting is ignored');
+        f.manager.set('answerUsesProfile', true);
+        f.prompts.length = 0;
+        t.match(await f.ask(), 'Invented model reply.');
+        t.notMatch(f.prompts.join('\n'), noteText, 'the stored profile setting is ignored');
 
-            f.manager.set('answerUsesProfile', false);
-            f.manager.set('answerUsesMaterials', true);
-            f.prompts.length = 0;
-            t.match(await f.ask(stream), 'Invented model reply.');
-            t.match(f.prompts.join('\n'), noteText, 'the materials switch lets the notes answer');
-            t.match(f.prompts.join('\n'), 'Invented live transcript context.', 'current context always survives');
+        f.manager.set('answerUsesProfile', false);
+        f.manager.set('answerUsesMaterials', true);
+        f.prompts.length = 0;
+        t.match(await f.ask(), 'Invented model reply.');
+        t.match(f.prompts.join('\n'), noteText, 'the materials switch lets the notes answer');
+        t.match(f.prompts.join('\n'), 'Invented live transcript context.', 'current context always survives');
 
-            f.manager.set('answerUsesMaterials', false);
-            f.prompts.length = 0;
-            t.match(await f.ask(stream), 'Invented model reply.');
-            t.notMatch(f.prompts.join('\n'), noteText, 'a later call sees the switch turned off');
-        });
+        f.manager.set('answerUsesMaterials', false);
+        f.prompts.length = 0;
+        t.match(await f.ask(), 'Invented model reply.');
+        t.notMatch(f.prompts.join('\n'), noteText, 'a later call sees the switch turned off');
+    });
 
-        t.test(`${stream ? 'stream' : 'non-stream'} both off skips the interceptor entirely; processing failure keeps live context`, async t => {
-            const f = await knowledge(t);
-            let intercepted = 0;
-            Reflect.set(f.orchestrator, 'processQuestion', () => { intercepted++; throw new Error('Synthetic knowledge unavailable'); });
-            t.match(await f.ask(stream), 'Invented model reply.');
-            t.equal(intercepted, 0, 'with materials off the interceptor is never asked');
-            f.manager.set('answerUsesMaterials', true);
-            f.prompts.length = 0;
-            t.match(await f.ask(stream), 'Invented model reply.');
-            t.equal(intercepted, 1);
-            t.match(f.prompts[0], 'Invented live transcript context.');
-            t.notMatch(f.prompts[0], /Invented violet material fact/, 'a failing lookup adds no notes');
-        });
-    }
+    t.test('stream both off skips the interceptor entirely; processing failure keeps live context', async t => {
+        const f = await knowledge(t);
+        let intercepted = 0;
+        Reflect.set(f.orchestrator, 'processQuestion', () => { intercepted++; throw new Error('Synthetic knowledge unavailable'); });
+        t.match(await f.ask(), 'Invented model reply.');
+        t.equal(intercepted, 0, 'with materials off the interceptor is never asked');
+        f.manager.set('answerUsesMaterials', true);
+        f.prompts.length = 0;
+        t.match(await f.ask(), 'Invented model reply.');
+        t.equal(intercepted, 1);
+        t.match(f.prompts[0], 'Invented live transcript context.');
+        t.notMatch(f.prompts[0], /Invented violet material fact/, 'a failing lookup adds no notes');
+    });
 }
 
 t.test('notes Save with an empty text removes them, so they stop answering', async t => {
     const f = await knowledge(t);
     f.manager.set('answerUsesMaterials', true);
     f.prompts.length = 0;
-    t.match(await f.ask(false), 'Invented model reply.');
+    t.match(await f.ask(), 'Invented model reply.');
     t.match(f.prompts.join('\n'), noteText);
     await f.orchestrator.setNotes('   ');
     t.equal(f.orchestrator.getNotes(), '');
     f.prompts.length = 0;
-    t.match(await f.ask(false), 'Invented model reply.');
+    t.match(await f.ask(), 'Invented model reply.');
     t.notMatch(f.prompts.join('\n'), noteText);
 });
 
-for (const stream of [false, true]) {
-    t.test(`${stream ? 'stream' : 'non-stream'} chat answers normally when no knowledge store is attached, even with materials opted in`, async t => {
-        const f = await knowledge(t);
-        f.manager.set('answerUsesMaterials', true);
-        f.helper.setKnowledgeOrchestrator(null as never);
-        t.equal(await f.ask(stream), 'Invented model reply.');
-        t.match(f.prompts[0], 'Invented live transcript context.');
-    });
-}
+t.test('stream chat answers normally when no knowledge store is attached, even with materials opted in', async t => {
+    const f = await knowledge(t);
+    f.manager.set('answerUsesMaterials', true);
+    f.helper.setKnowledgeOrchestrator(null as never);
+    t.equal(await f.ask(), 'Invented model reply.');
+    t.match(f.prompts[0], 'Invented live transcript context.');
+});
