@@ -53,7 +53,8 @@ export function createMeetingTools(runtime: AgentRuntime, meetingId: string, dep
   ];
   const screenshot = defineTool({
     name: 'screenshot',
-    description: 'Capture the current screen to answer a question about it.',
+    // A model called this for any typed question when the description only said what the tool does.
+    description: 'Capture the current screen. Use it only when the question is explicitly about what is on the screen (a slide, code, a page). Never use it for a question about the conversation or a general question: answer those from the transcript.',
     parameters: Type.Object({}),
     callers: ['model'],
     execute: async (_args, _api, context) => {
