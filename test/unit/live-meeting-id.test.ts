@@ -436,12 +436,13 @@ t.test('a deferred audio reconfiguration is dropped when the session ended or wa
     for (const name of ['setMicrophoneMuted', 'resetBufferedTranscriptTurns', 'broadcastMeetingState']) Reflect.set(state, name, () => {});
     Reflect.set(state, 'interpreting', { reset: () => {} });
 
-    const tick = async () => { for (let i = 0; i < 50 && pending.length < 2 && setupCalls.length === 0; i++) await new Promise<void>(resolve => setImmediate(resolve)); };
+    // startMeeting defers the reconfiguration with setTimeout(0), which a run of setImmediate turns can outpace: wait on the timer clock.
+    const tick = async (want: number) => { for (let i = 0; i < 500 && pending.length < want; i++) await new Promise<void>(resolve => setTimeout(resolve, 1)); };
     await state.startMeeting({ audio: { inputDeviceId: 'invented-input' } });
-    await tick();
+    await tick(1);
     t.equal(pending.length, 1, 'the first session waits for its audio reconfiguration');
     await state.startMeeting({ audio: { inputDeviceId: 'invented-input' } });
-    await tick();
+    await tick(2);
     t.equal(pending.length, 2, 'the next session starts its own reconfiguration');
 
     pending[0]();
