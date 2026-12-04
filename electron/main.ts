@@ -223,6 +223,7 @@ export class AppState {
 
   private broadcastMeetingState(): void {
     this.broadcast('meeting-state-changed', { isActive: this.isMeetingActive });
+    this.refreshMenus();
     if (!this.isMeetingActive) flushPendingUpdateNotice(this);
   }
 
@@ -721,8 +722,15 @@ export class AppState {
     updateTrayMenuFn(this)
   }
 
+  /** The application menu and the tray menu show the meeting state and the screen-share protection. */
+  public refreshMenus(): void {
+    KeybindManager.getInstance().updateMenu()
+    this.updateTrayMenu()
+  }
+
   public setUndetectable(state: boolean): void {
     setUndetectableFn(this, state)
+    this.refreshMenus()
   }
 
   public getUndetectable(): boolean {

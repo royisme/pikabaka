@@ -127,7 +127,6 @@ const appStubs = {
     [at('src/components/Launcher.tsx')]: asDefault(marker),
     [at('src/components/ModelSelectorWindow.tsx')]: asDefault(marker),
     [at('src/components/SettingsOverlay.tsx')]: asDefault(marker),
-    [at('src/components/StartupSequence.tsx')]: asDefault(marker),
     [at('src/components/ErrorBoundary.tsx')]: { ErrorBoundary: passthrough },
     [at('src/components/ui/toast.tsx')]: { ToastProvider: passthrough, ToastViewport: passthrough },
 };

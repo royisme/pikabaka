@@ -197,6 +197,7 @@ const api = {
   toggleSettingsWindow: (coords) => ipcRenderer.invoke('toggle-settings-window', coords),
   openSettingsSection: (section) => ipcRenderer.invoke('open-settings-section', section),
   onOpenSettingsSection: (callback) => on('open-settings-section', callback),
+  onMenuMeetingCommand: (callback) => on('menu-meeting-command', callback),
 
   // Demo
   seedDemo: () => ipcRenderer.invoke('seed-demo'),

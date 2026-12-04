@@ -6,7 +6,6 @@ import SettingsPopup from "./components/SettingsPopup" // Keeping for legacy/spe
 import Launcher from "./components/Launcher"
 import ModelSelectorWindow from "./components/ModelSelectorWindow"
 import SettingsOverlay from "./components/SettingsOverlay"
-import StartupSequence from "./components/StartupSequence"
 import { AnimatePresence, motion } from "framer-motion"
 import UpdateBanner from "./components/UpdateBanner"
 import { AlertCircle } from "lucide-react"
@@ -47,7 +46,6 @@ const MainApp: React.FC = () => {
   }, [isOverlayWindow]);
 
   // State
-  const [showStartup, setShowStartup] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState('general');
 
@@ -181,6 +179,11 @@ const MainApp: React.FC = () => {
     }
   };
 
+  // The application and tray menus start and stop a meeting here: the device ids are in this window's storage.
+  useMainEvent(window.electronAPI?.onMenuMeetingCommand, (command) => {
+    void (command === 'start' ? handleStartMeeting() : handleEndMeeting());
+  });
+
   // Render Logic
   if (isSettingsWindow) {
     return (
@@ -243,28 +246,8 @@ const MainApp: React.FC = () => {
   // Renders if window=launcher OR no param
   return (
     <ErrorBoundary context="Launcher">
-    <div className="h-full min-h-0 w-full relative bg-[#000000]">
-      <AnimatePresence>
-        {showStartup ? (
-          <motion.div
-            key="startup"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0, scale: 1.1, pointerEvents: "none", transition: { duration: 0.6, ease: "easeInOut" } }}
-          >
-            <StartupSequence onComplete={() => setShowStartup(false)} />
-          </motion.div>
-        ) : (
-          <motion.div
-            key="main"
-            className="h-full w-full"
-            initial={{ opacity: 0, scale: 0.98, y: 15 }} // "Linear" style entry: slightly down and scaled down
-            animate={{ opacity: 1, scale: 1, y: 0 }}      // Slide up and snap to place
-            transition={{
-              duration: 0.8,
-              ease: [0.19, 1, 0.22, 1], // Expo-out: snappy start, smooth landing
-              delay: 0.1
-            }}
-          >
+    <div className="h-full min-h-0 w-full relative">
+          <div className="h-full w-full">
             <QueryClientProvider client={queryClient}>
               <ToastProvider>
                 <div id="launcher-container" className="h-full w-full relative">
@@ -289,9 +272,7 @@ const MainApp: React.FC = () => {
                 <ToastViewport />
               </ToastProvider>
             </QueryClientProvider>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
 
 
       <AnimatePresence>

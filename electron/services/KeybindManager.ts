@@ -2,6 +2,7 @@ import { app, globalShortcut, Menu, BrowserWindow, ipcMain, type MenuItemConstru
 import type { WindowHelper } from '../helpers/WindowHelper';
 import path from 'path';
 import fs from 'fs';
+import { hideFromScreenShareItem, meetingItem, screenshotItem, settingsItem } from '../lib/menus';
 
 export interface KeybindConfig {
     id: string;
@@ -268,11 +269,19 @@ export class KeybindManager {
         const toggleKb = this.keybinds.get('general:toggle-visibility');
         const toggleAccelerator = toggleKb ? toggleKb.accelerator : 'CommandOrControl+B';
 
+        // Require AppState dynamically to avoid circular dependencies
+        const { AppState } = require('../main');
+        const appState = AppState.getInstance();
+        const meetingActive: boolean = appState.getIsMeetingActive();
+
         const template: MenuItemConstructorOptions[] = [
             {
                 label: app.name,
                 submenu: [
                     { role: 'about' },
+                    { label: 'Check for Updates...', click: () => { void appState.checkForUpdates(); } },
+                    { type: 'separator' },
+                    settingsItem(appState),
                     { type: 'separator' },
                     { role: 'services' },
                     { type: 'separator' },
@@ -287,18 +296,23 @@ export class KeybindManager {
                 role: 'editMenu'
             },
             {
+                label: 'Meeting',
+                submenu: [
+                    meetingItem(appState, 'start', !meetingActive),
+                    meetingItem(appState, 'stop', meetingActive),
+                    { type: 'separator' },
+                    {
+                        label: 'Show/Hide Overlay',
+                        accelerator: toggleAccelerator || undefined,
+                        click: () => appState.toggleMainWindow()
+                    },
+                    hideFromScreenShareItem(appState),
+                    screenshotItem(appState)
+                ]
+            },
+            {
                 label: 'View',
                 submenu: [
-                    {
-                        label: 'Toggle Visibility',
-                        accelerator: toggleAccelerator || undefined,
-                        click: () => {
-                            // Require AppState dynamically to avoid circular dependencies
-                            const { AppState } = require('../main');
-                            AppState.getInstance().toggleMainWindow();
-                        }
-                    },
-                    { type: 'separator' },
                     {
                         label: 'Move Window Up',
                         accelerator: this.getKeybind('window:move-up') || undefined,
@@ -319,10 +333,12 @@ export class KeybindManager {
                         accelerator: this.getKeybind('window:move-right') || undefined,
                         click: () => this.windowHelper?.moveWindowRight()
                     },
-                    { type: 'separator' },
-                    { role: 'reload' },
-                    { role: 'forceReload' },
-                    { role: 'toggleDevTools' },
+                    ...(app.isPackaged ? [] : [
+                        { type: 'separator' } as MenuItemConstructorOptions,
+                        { role: 'reload' } as MenuItemConstructorOptions,
+                        { role: 'forceReload' } as MenuItemConstructorOptions,
+                        { role: 'toggleDevTools' } as MenuItemConstructorOptions
+                    ]),
                     { type: 'separator' },
                     { role: 'resetZoom' },
                     { role: 'zoomIn' },
@@ -333,18 +349,6 @@ export class KeybindManager {
             },
             {
                 role: 'windowMenu'
-            },
-            {
-                role: 'help',
-                submenu: [
-                    {
-                        label: 'Learn More',
-                        click: async () => {
-                            const { shell } = require('electron');
-                            await shell.openExternal('https://electronjs.org');
-                        }
-                    }
-                ]
             }
         ];
 

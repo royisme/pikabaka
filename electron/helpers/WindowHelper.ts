@@ -2,6 +2,7 @@
 import { BrowserWindow, screen, app, Menu } from "electron"
 import { AppState } from "../main"
 import { KeybindManager } from "../services/KeybindManager"
+import { contextMenuTemplate } from "../lib/menus"
 import path from "node:path"
 import fs from "node:fs"
 
@@ -551,6 +552,15 @@ export class WindowHelper {
     this.showLauncherWindow(false);
   }
 
+  /** Opens the full settings in the launcher on one tab. This does not switch window mode, so a running meeting keeps its overlay. */
+  public openSettingsSection(section: string): boolean {
+    const launcher = this.launcherWindow;
+    if (!launcher || launcher.isDestroyed()) return false;
+    launcher.webContents.send('open-settings-section', { section });
+    this.showLauncherAlongside();
+    return true;
+  }
+
   public switchToLauncher(inactive?: boolean): void {
     console.log(`[WindowHelper] Switching to LAUNCHER (inactive: ${!!inactive})`);
     this.currentWindowMode = 'launcher';
@@ -590,20 +600,7 @@ export class WindowHelper {
   public moveWindowUp(): void { this.moveActiveWindow(0, -this.step) }
 
   private showContextMenu(win: BrowserWindow, point: { x: number; y: number }): void {
-    const template: Electron.MenuItemConstructorOptions[] = [
-      {
-        label: 'Developer Console',
-        click: () => { win.webContents.toggleDevTools(); }
-      },
-      { type: 'separator' },
-      { role: 'reload' },
-      { role: 'forceReload' },
-      { type: 'separator' },
-      { role: 'copy' },
-      { role: 'paste' },
-      { role: 'selectAll' },
-    ];
-    const menu = Menu.buildFromTemplate(template);
+    const menu = Menu.buildFromTemplate(contextMenuTemplate(win, isDev));
     menu.popup({ window: win, x: point.x, y: point.y });
   }
 

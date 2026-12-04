@@ -1,9 +1,9 @@
-import { app, Menu, Tray, nativeImage } from "electron"
+import { app, Menu, Tray, nativeImage, type MenuItemConstructorOptions } from "electron"
 import fs from "fs"
 import path from "path"
 import { KeybindManager } from "../services/KeybindManager"
 import type { AppState } from "../main"
-import { takeScreenshot } from "./screenshot-capture"
+import { hideFromScreenShareItem, meetingItem, screenshotItem, settingsItem } from "./menus"
 
 export function showTray(appState: AppState): void {
   const state = appState as any;
@@ -43,75 +43,37 @@ export function showTray(appState: AppState): void {
   })
 }
 
+export function trayMenuTemplate(appState: AppState): MenuItemConstructorOptions[] {
+  const toggleAccelerator = KeybindManager.getInstance().getKeybind('general:toggle-visibility') || undefined;
+  const quit: MenuItemConstructorOptions = { label: 'Quit Pika', accelerator: 'CommandOrControl+Q', click: () => app.quit() };
+
+  if (!appState.getIsMeetingActive()) {
+    return [
+      meetingItem(appState, 'start'),
+      { label: 'Open Pika', click: () => appState.centerAndShowWindow() },
+      settingsItem(appState),
+      { type: 'separator' },
+      quit,
+    ];
+  }
+  return [
+    { label: 'Meeting in progress', enabled: false },
+    meetingItem(appState, 'stop'),
+    { type: 'separator' },
+    // One toggle with a fixed label: the menu is not rebuilt when a shortcut shows or hides the overlay.
+    { label: 'Show/Hide Overlay', accelerator: toggleAccelerator, click: () => appState.toggleMainWindow() },
+    hideFromScreenShareItem(appState),
+    screenshotItem(appState),
+    { type: 'separator' },
+    settingsItem(appState),
+    quit,
+  ];
+}
+
 export function updateTrayMenu(appState: AppState) {
   const state = appState as any;
 
   if (!state.tray) return;
 
-  const keybindManager = KeybindManager.getInstance();
-  // Update tooltip for verification
-  state.tray.setToolTip('Pika');
-
-  // Helper to format accelerator for display (e.g. CommandOrControl+B -> Cmd+B)
-  const formatAccel = (accel: string) => {
-    return accel
-      .replace('CommandOrControl', 'Cmd')
-      .replace('Command', 'Cmd')
-      .replace('Control', 'Ctrl')
-      .replace('OrControl', '') // Cleanup just in case
-      .replace(/\+/g, '+');
-  };
-
-  // We can also get the toggle visibility shortcut if desired
-  const toggleKb = keybindManager.getKeybind('general:toggle-visibility');
-  const toggleAccel = toggleKb || 'CommandOrControl+B';
-  const displayToggle = formatAccel(toggleAccel);
-
-  const contextMenu = Menu.buildFromTemplate([
-    {
-      label: 'Show Pika',
-      click: () => {
-        appState.centerAndShowWindow()
-      }
-    },
-    {
-      label: `Toggle Window (${displayToggle})`,
-      click: () => {
-        appState.toggleMainWindow()
-      }
-    },
-    {
-      type: 'separator'
-    },
-    {
-      label: 'Take Screenshot',
-      click: async () => {
-        try {
-          const screenshotPath = await takeScreenshot(appState)
-          const preview = await appState.getImagePreview(screenshotPath)
-          const mainWindow = appState.getMainWindow()
-          if (mainWindow) {
-            mainWindow.webContents.send("screenshot-taken", {
-              path: screenshotPath,
-              preview
-            })
-          }
-        } catch (error) {
-          console.error("Error taking screenshot from tray:", error)
-        }
-      }
-    },
-    {
-      type: 'separator'
-    },
-    {
-      label: 'Quit',
-      accelerator: 'Command+Q',
-      click: () => {
-        app.quit()
-      }
-    }
-  ])
-
-  state.tray.setContextMenu(contextMenu)
+  state.tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate(appState)))
 }
