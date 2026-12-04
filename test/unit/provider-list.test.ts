@@ -126,7 +126,7 @@ t.test('pickers show configured providers plus their named unconfigured id, even
         React.createElement(Picker, { id: 'embedding', connectionId: 'claude', model: 'invented-id', types: ['openai', 'gemini'], onChange: noop })
     ), connections);
     t.match(html, '<option value="claude" selected="">');
-    t.match(html, 'Edit Anthropic Claude in Provider setup');
+    t.match(html, 'Edit Anthropic Claude in Connections');
     t.match(html, 'value="first"');
     t.match(html, 'value="second"');
     for (const id of ['gemini', 'openai', 'groq']) t.notMatch(html, `value="${id}"`);
@@ -149,7 +149,7 @@ t.test('floating picker repair sends the provider id through the existing sectio
     if (!React.isValidElement<{ children: React.ReactNode }>(tree)) throw new Error('Picker did not render');
     const link = React.Children.toArray(tree.props.children).find(child => React.isValidElement(child) && child.type === 'button');
     if (!React.isValidElement<{ onClick: () => void; children: string }>(link)) throw new Error('Repair link missing');
-    t.equal(link.props.children, 'Edit OpenAI in Provider setup');
+    t.equal(link.props.children, 'Edit OpenAI in Connections');
     link.props.onClick();
     t.equal(section, 'providers:openai');
     t.end();

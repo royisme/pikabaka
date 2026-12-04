@@ -88,11 +88,11 @@ const ConnectionModelPicker: React.FC<ConnectionModelPickerProps> = ({ id, conne
             </div>
             {navigation ? (
                 <button type="button" onClick={() => navigation.open(selected?.id)} className="text-xs text-primary hover:underline text-left break-words">
-                    {selected ? `Edit ${selected.name} in Provider setup` : 'Open Provider setup'}
+                    {selected ? `Edit ${selected.name} in Connections` : 'Open Connections'}
                 </button>
             ) : (
                 <button type="button" onClick={() => window.electronAPI.openSettingsSection(selected ? `providers:${selected.id}` : 'providers')} className="text-xs text-primary hover:underline text-left break-words">
-                    {selected ? `Edit ${selected.name} in Provider setup` : 'Open Provider setup'}
+                    {selected ? `Edit ${selected.name} in Connections` : 'Open Connections'}
                 </button>
             )}
             {listError ? <p role="alert" className="text-[11px] text-text-primary">✕ {(listError as Error).message}</p> : null}

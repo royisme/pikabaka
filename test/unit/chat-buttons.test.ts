@@ -2,10 +2,6 @@ import t from 'tap';
 import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
-import type { QueryObserverOptions } from '@tanstack/react-query';
-import * as ReactQuery from '@tanstack/react-query';
-import * as FramerMotion from 'framer-motion';
 import { mockRequire } from '../../node_modules/@tapjs/mock/dist/esm/mock-require.js';
 import { replyToLineRequest } from '../../src/lib/transcriptAsk';
 import TranscriptNotes from '../../src/components/ui/RollingTranscript';
@@ -55,38 +51,6 @@ t.test('the chat panel offers Reply, Ask, Catch up and the two capture buttons, 
   const text = visibleText(html);
   for (const gone of [/Clarify/, /Follow-up/, /Ideas/, /Recap/, /What to say/]) t.notMatch(text, gone);
   t.match(html, /title="Reply"/);
-});
-
-// ---------------------------------------------------------------- the settings popup
-
-t.test('the settings popup has no Brainstorm or Ideas row', async t => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const queries = new Map<string, QueryObserver>();
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { electronAPI: {}, atob, btoa, addEventListener: noop, removeEventListener: noop } });
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null, setItem: noop } });
-  const { default: SettingsPopup } = mockRequire(at('src/components/SettingsPopup.tsx'), {
-    react: { ...React, useEffect: noop, useLayoutEffect: noop },
-    '@tanstack/react-query': { ...ReactQuery, useQueryClient: () => client,
-      useQuery: ({ queryKey, queryFn, ...options }: { queryKey: readonly unknown[]; queryFn?: () => Promise<unknown> } & QueryObserverOptions) => {
-        const key = JSON.stringify(queryKey);
-        let observer = queries.get(key);
-        if (!observer) { observer = new QueryObserver(client, { ...options, queryKey, queryFn }); queries.set(key, observer); }
-        return observer.getCurrentResult();
-      } },
-    'framer-motion': FramerMotion,
-    'react-dom': { createPortal: (children: React.ReactNode) => children },
-    [at('assets/icon.png')]: 'synthetic-icon.png',
-    [at('src/hooks/useShortcuts.ts')]: { useShortcuts: () => ({ shortcuts: {}, updateShortcut: noop, resetShortcuts: noop, isShortcutPressed: () => false }) },
-    [at('src/hooks/useMainEvent.ts')]: { useMainEvent: noop },
-    [at('src/hooks/useWindowEvent.ts')]: { useWindowEvent: noop },
-    [at('src/hooks/useResolvedTheme.ts')]: { useResolvedTheme: () => 'dark' },
-    [at('src/hooks/useLocalStorageValue.ts')]: { useLocalStorageValue: () => [null, noop] },
-    [at('src/utils/platformUtils.ts')]: { isMac: true, isWindows: false },
-  }) as { default: (props: object) => React.ReactNode };
-  const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
-    React.createElement(SettingsPopup as React.FC<object>, { isOpen: true, onClose: noop, onStartMeeting: noop, onOpenSettings: noop })));
-  t.match(visibleText(html), 'Show or hide Pika', 'the popup rendered');
-  t.notMatch(visibleText(html), /Brainstorm|Ideas/);
 });
 
 // ---------------------------------------------------------------- Reply on a transcript row

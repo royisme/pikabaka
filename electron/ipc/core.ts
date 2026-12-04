@@ -91,13 +91,10 @@ export function registerCoreHandlers(appState: AppState): void {
       if (!width || !height) return
 
       const senderWebContents = event.sender
-      const settingsWin = appState.settingsWindowHelper.getSettingsWindow()
       const overlayWin = appState.getWindowHelper().getOverlayWindow()
       const launcherWin = appState.getWindowHelper().getLauncherWindow()
 
-      if (settingsWin && !settingsWin.isDestroyed() && settingsWin.webContents.id === senderWebContents.id) {
-        appState.settingsWindowHelper.setWindowDimensions(settingsWin, width, height)
-      } else if (
+      if (
         overlayWin && !overlayWin.isDestroyed() && overlayWin.webContents.id === senderWebContents.id
       ) {
         // PikaInterface logic - Resize ONLY the overlay window using dedicated method
@@ -111,6 +108,11 @@ export function registerCoreHandlers(appState: AppState): void {
       }
     }
   )
+
+  safeHandle("show-launcher-alongside", async () => {
+    appState.getWindowHelper().showLauncherAlongside();
+    return { success: true };
+  })
 
   safeHandle("set-window-mode", async (event, mode: 'launcher' | 'overlay', inactive?: boolean) => {
     appState.getWindowHelper().setWindowMode(mode, inactive);
@@ -325,15 +327,10 @@ export function registerCoreHandlers(appState: AppState): void {
     return { success: true }
   })
 
-  // Settings Window
-  safeHandle("toggle-settings-window", (event, { x, y } = {}) => {
-    appState.settingsWindowHelper.toggleWindow(x, y)
-  })
-
-  // The quick settings popup has no audio section; the full settings live in the launcher window. Opening
-  // them for a section does not switch window mode, so a running meeting keeps its overlay.
+  // Opening the Settings window on a section does not switch window mode, so a running meeting keeps its overlay.
   safeHandle("open-settings-section", (_event, section: string) => {
-    return { success: appState.getWindowHelper().openSettingsSection(section) }
+    appState.getWindowHelper().openSettingsSection(section)
+    return { success: true }
   })
 
 

@@ -137,7 +137,7 @@ export class AppState {
 
     // 2. Initialize Helpers with loaded state
     this.windowHelper = new WindowHelper(this)
-    this.settingsWindowHelper = new SettingsWindowHelper()
+    this.settingsWindowHelper = new SettingsWindowHelper(() => this.stopAudioTest())
     this.modelSelectorWindowHelper = new ModelSelectorWindowHelper()
     this.cropperWindowHelper = new CropperWindowHelper()
 
@@ -165,7 +165,6 @@ export class AppState {
     registerGlobalShortcutDispatch(this, keybindManager);
 
     // Inject WindowHelper into other helpers
-    this.settingsWindowHelper.setWindowHelper(this.windowHelper);
     this.modelSelectorWindowHelper.setWindowHelper(this.windowHelper);
 
 

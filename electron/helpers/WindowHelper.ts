@@ -249,20 +249,6 @@ export class WindowHelper {
       }
     });
 
-    this.launcherWindow.on("move", () => {
-      if (this.launcherWindow) {
-        const bounds = this.launcherWindow.getBounds()
-        this.appState.settingsWindowHelper.reposition(bounds)
-      }
-    })
-
-    this.launcherWindow.on("resize", () => {
-      if (this.launcherWindow) {
-        const bounds = this.launcherWindow.getBounds()
-        this.appState.settingsWindowHelper.reposition(bounds)
-      }
-    })
-
     // On Windows/Linux: intercept close and hide to tray instead of quitting,
     // unless the app is actually quitting (e.g. from tray "Quit" menu).
     if (process.platform !== 'darwin') {
@@ -547,18 +533,14 @@ export class WindowHelper {
     }
   }
 
-  /** Shows the launcher next to a running meeting overlay (to reach the full settings) without changing the window mode. */
+  /** Shows the launcher next to a running meeting overlay (for the meeting history) without changing the window mode. */
   public showLauncherAlongside(): void {
     this.showLauncherWindow(false);
   }
 
-  /** Opens the full settings in the launcher on one tab. This does not switch window mode, so a running meeting keeps its overlay. */
-  public openSettingsSection(section: string): boolean {
-    const launcher = this.launcherWindow;
-    if (!launcher || launcher.isDestroyed()) return false;
-    launcher.webContents.send('open-settings-section', { section });
-    this.showLauncherAlongside();
-    return true;
+  /** Opens the Settings window on one section ('audio', 'audio:interpreting', 'providers:<id>'). It is its own window, so the window mode and a running meeting's overlay stay as they are. */
+  public openSettingsSection(section: string): void {
+    this.appState.settingsWindowHelper.openSection(section);
   }
 
   public switchToLauncher(inactive?: boolean): void {

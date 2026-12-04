@@ -35,7 +35,6 @@ const PikaInterface: React.FC<PikaInterfaceProps> = ({ onEndMeeting, overlayOpac
     const queryClient = useQueryClient();
     const isLightTheme = useResolvedTheme() === 'light';
     const [isExpanded, setIsExpanded] = useState(true);
-    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const { data: chatModel } = useQuery({ queryKey: ['chat-model'], queryFn: () => window.electronAPI.chatModelGet() });
     const { data: connections = [] } = useQuery({ queryKey: ['ai-connections'], queryFn: () => window.electronAPI.aiConnectionsList() });
     const connection = connections.find((c) => c.id === chatModel?.connectionId);
@@ -124,7 +123,6 @@ const PikaInterface: React.FC<PikaInterfaceProps> = ({ onEndMeeting, overlayOpac
         queryClient.setQueryData(['overlay-mouse-passthrough'], val);
     });
 
-    useMainEvent(window.electronAPI?.onSettingsVisibilityChange, setIsSettingsOpen);
     // Showing or hiding the window is the user's toggle, not this mount: a remount for a new meeting
     // would otherwise show the launcher again or re-center the overlay.
     const previousExpandedRef = useRef(isExpanded);
@@ -177,7 +175,7 @@ const PikaInterface: React.FC<PikaInterfaceProps> = ({ onEndMeeting, overlayOpac
         () => audioStatus({ ...audio.audioStatusInput, translateInto }),
         [audio.audioStatusInput, translateInto]
     );
-    // Windows the menu opens (model list, quick settings) are placed just under the overlay, left-aligned with the menu's trigger.
+    // The model list the menu opens is placed just under the overlay, left-aligned with the menu's trigger.
     const belowOverlay = useCallback((triggerRect: DOMRect) => {
         const overlayRect = contentRef.current?.getBoundingClientRect();
         if (!overlayRect) return undefined;
@@ -187,11 +185,7 @@ const PikaInterface: React.FC<PikaInterfaceProps> = ({ onEndMeeting, overlayOpac
         const at = belowOverlay(triggerRect);
         if (at) window.electronAPI.toggleModelSelector(at);
     }, [belowOverlay]);
-    const openSettings = useCallback((triggerRect: DOMRect) => {
-        if (isSettingsOpen) { void window.electronAPI.toggleSettingsWindow(); return; }
-        const at = belowOverlay(triggerRect);
-        void window.electronAPI.toggleSettingsWindow(at);
-    }, [belowOverlay, isSettingsOpen]);
+    const openSettings = useCallback(() => { void window.electronAPI.openSettingsSection('general'); }, []);
 
     const fixAudio = useCallback(() => { void window.electronAPI.openSettingsSection('audio'); }, []);
     const hasTranscriptRows = transcript.transcriptSegments.length > 0 || transcript.livePartial !== null;
@@ -248,7 +242,7 @@ const PikaInterface: React.FC<PikaInterfaceProps> = ({ onEndMeeting, overlayOpac
                 {isExpanded && (
                     <motion.div initial={{ opacity: 0, y: 20, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20, scale: 0.95 }} transition={{ duration: 0.3, ease: 'easeInOut' }} className="flex flex-col w-full flex-1 min-h-0">
                         <SplitterShell
-                            topBar={<OverlayTopBar status={audioState} hasRows={statusInBar} onFixAudio={fixAudio} microphoneMuted={microphoneMuted} onToggleMicrophoneMute={() => toggleMicrophoneMute.mutate(!microphoneMuted)} interpreting={interpreting} onToggleTalk={() => { void window.electronAPI.interpretingToggleTalk(); }} onSetUpInterpreting={() => { void window.electronAPI.openSettingsSection('audio:interpreting'); }} talkKeys={shortcuts.interpretingTalk} displayMode={transcript.transcriptDisplayMode} translationEnabled={transcript.translationEnabled} translationConfigured={transcript.translationConfigured} translationFailing={translationFailing(transcript.transcriptSegments)} theirLanguage={transcript.theirLanguage} myLanguage={transcript.myLanguage} targetLanguage={transcript.targetLanguage} languageOptions={transcript.languageOptions} onToggleTranslation={() => transcript.saveTranslationSettings({ enabled: !transcript.translationEnabled })} onChangeSpokenLanguage={transcript.changeSpokenLanguage} onChangeTargetLanguage={(targetLanguage) => transcript.saveTranslationSettings({ targetLanguage })} onToggleOriginal={() => transcript.saveTranslationSettings({ displayMode: toggleOriginal(transcript.transcriptDisplayMode) })} onSetUpTranslation={() => { void window.electronAPI.toggleSettingsWindow(); }} modelName={modelName} isMousePassthrough={isMousePassthrough} toggleOriginalKeys={shortcuts.toggleOriginal} toggleTranslationKeys={shortcuts.toggleTranslation} onHide={() => setIsExpanded((prev) => !prev)} onQuit={() => (onEndMeeting ? onEndMeeting() : window.electronAPI.quitApp())} onOpenModelSelector={openModelSelector} onOpenSettings={openSettings} onToggleMousePassthrough={() => generalHandlersRef.current.toggleMousePassthrough()} onOpenLauncher={() => window.electronAPI?.setWindowMode?.('launcher')} />}
+                            topBar={<OverlayTopBar status={audioState} hasRows={statusInBar} onFixAudio={fixAudio} microphoneMuted={microphoneMuted} onToggleMicrophoneMute={() => toggleMicrophoneMute.mutate(!microphoneMuted)} interpreting={interpreting} onToggleTalk={() => { void window.electronAPI.interpretingToggleTalk(); }} onSetUpInterpreting={() => { void window.electronAPI.openSettingsSection('audio:interpreting'); }} talkKeys={shortcuts.interpretingTalk} displayMode={transcript.transcriptDisplayMode} translationEnabled={transcript.translationEnabled} translationConfigured={transcript.translationConfigured} translationFailing={translationFailing(transcript.transcriptSegments)} theirLanguage={transcript.theirLanguage} myLanguage={transcript.myLanguage} targetLanguage={transcript.targetLanguage} languageOptions={transcript.languageOptions} onToggleTranslation={() => transcript.saveTranslationSettings({ enabled: !transcript.translationEnabled })} onChangeSpokenLanguage={transcript.changeSpokenLanguage} onChangeTargetLanguage={(targetLanguage) => transcript.saveTranslationSettings({ targetLanguage })} onToggleOriginal={() => transcript.saveTranslationSettings({ displayMode: toggleOriginal(transcript.transcriptDisplayMode) })} onSetUpTranslation={() => { void window.electronAPI.openSettingsSection('translation'); }} modelName={modelName} isMousePassthrough={isMousePassthrough} toggleOriginalKeys={shortcuts.toggleOriginal} toggleTranslationKeys={shortcuts.toggleTranslation} onHide={() => setIsExpanded((prev) => !prev)} onQuit={() => (onEndMeeting ? onEndMeeting() : window.electronAPI.quitApp())} onOpenModelSelector={openModelSelector} onOpenSettings={openSettings} onToggleMousePassthrough={() => generalHandlersRef.current.toggleMousePassthrough()} onOpenLauncher={() => window.electronAPI?.setWindowMode?.('launcher')} />}
                             left={<TranscriptColumn {...transcriptProps} onAskSegment={askAboutLine} onReplySegment={replyToLine} status={audioState} onFixAudio={fixAudio} />}
                             right={<div className="relative flex-1 min-h-0 min-w-0 flex flex-col"><ApprovalDock />{proactiveCard && <ProactiveCard card={proactiveCard} onDismiss={() => setProactiveCard(null)} onAskMore={() => askAboutCard(proactiveCard)} onNotRight={() => challengeCard(proactiveCard)} />}<div className="flex-1 min-h-0 min-w-0 flex flex-col"><ChatColumn {...chatProps} /></div></div>}
                             splitterPosition={splitterPosition}

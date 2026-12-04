@@ -17,7 +17,7 @@ import { primaryButton, secondaryButton } from './buttonStyles';
 const STT_PROVIDERS_WITHOUT_AUTO = new Set(['azure', 'ibmwatson']);
 
 /**
- * The "Audio & Translation" tab: its state, effects and handlers run in the settings overlay's own
+ * The Audio and Translation panes: their state, effects and handlers run in the Settings window's own
  * render (the shell calls the hook unconditionally, in the same order every time); below only draws them.
  */
 
@@ -533,7 +533,7 @@ export function renderAudioSettings(
                     )}
 
                     <p className="text-xs text-text-secondary">
-                        Keys and accounts are in <button type="button" onClick={onOpenProviders} className="text-primary hover:underline">Provider setup</button>.
+                        Keys and accounts are in <button type="button" onClick={onOpenProviders} className="text-primary hover:underline">Connections</button>.
                     </p>
 
                     {/* Recognition Language Family */}
@@ -611,12 +611,18 @@ export function renderAudioSettings(
                 </div>
             </div>
 
-            <TranslationSettings languages={translationLanguageOptions} />
-
             <CorrectionSettings />
 
             <InterpretingSettings />
 
+        </div>
+    );
+}
+
+export function renderTranslationSettings({ translationLanguageOptions }: ReturnType<typeof useAudioSettings>) {
+    return (
+        <div className="space-y-6 animated fadeIn">
+            <TranslationSettings languages={translationLanguageOptions} />
         </div>
     );
 }

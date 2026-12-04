@@ -8,6 +8,8 @@ import { useWindowEvent } from '../../hooks/useWindowEvent';
 import { useMainEvent } from '../../hooks/useMainEvent';
 import { useLocalStorageValue } from '../../hooks/useLocalStorageValue';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
+import { UpdatesCard } from '../UpdatesCard';
+import { SupportCard } from '../SupportCard';
 import {
     clampOverlayOpacity,
     OVERLAY_OPACITY_MIN,
@@ -15,7 +17,7 @@ import {
 } from '../../lib/overlayAppearance';
 
 /**
- * The "General" tab: its state, effects and handlers run in the settings overlay's own render
+ * The "General" pane: its state, effects and handlers run in the Settings window's own render
  * (the shell calls the hook unconditionally, in the same order every time); below only draws them.
  */
 
@@ -423,6 +425,10 @@ export function renderGeneralSettings(state: ReturnType<typeof useGeneralSetting
                 </div>
 
             </div>
+
+            <UpdatesCard />
+
+            <SupportCard />
 
         </div>
     );

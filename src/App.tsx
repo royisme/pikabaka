@@ -2,10 +2,9 @@ import React, { useState, useEffect } from "react" // forcing refresh
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ToastProvider, ToastViewport } from "./components/ui/toast"
 import PikaInterface from "./components/PikaInterface"
-import SettingsPopup from "./components/SettingsPopup" // Keeping for legacy/specific window support if needed
 import Launcher from "./components/Launcher"
 import ModelSelectorWindow from "./components/ModelSelectorWindow"
-import SettingsOverlay from "./components/SettingsOverlay"
+import SettingsWindow from "./components/SettingsWindow"
 import { AnimatePresence, motion } from "framer-motion"
 import UpdateBanner from "./components/UpdateBanner"
 import { AlertCircle } from "lucide-react"
@@ -44,16 +43,6 @@ const MainApp: React.FC = () => {
       if (rootEl) rootEl.style.setProperty('background', 'transparent', 'important');
     }
   }, [isOverlayWindow]);
-
-  // State
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState('general');
-
-  // "Fix audio" in the overlay opens the full settings on one tab.
-  useMainEvent(window.electronAPI?.onOpenSettingsSection, ({ section }) => {
-    setSettingsInitialTab(section);
-    setIsSettingsOpen(true);
-  });
 
   // Overlay opacity — only meaningful when isOverlayWindow, but stored centrally
   // so it can be initialized once from localStorage and updated via IPC.
@@ -187,11 +176,11 @@ const MainApp: React.FC = () => {
   // Render Logic
   if (isSettingsWindow) {
     return (
-      <ErrorBoundary context="SettingsPopup">
+      <ErrorBoundary context="Settings">
         <div className="h-full min-h-0 w-full">
           <QueryClientProvider client={queryClient}>
             <ToastProvider>
-              <SettingsPopup />
+              <SettingsWindow initialSection={new URLSearchParams(window.location.search).get('section') ?? 'general'} />
               <ToastViewport />
             </ToastProvider>
           </QueryClientProvider>
@@ -253,22 +242,12 @@ const MainApp: React.FC = () => {
                 <div id="launcher-container" className="h-full w-full relative">
                   <Launcher
                     onStartMeeting={handleStartMeeting}
-                    onOpenSettings={(tab = 'general') => {
-                      setSettingsInitialTab(tab);
-                      setIsSettingsOpen(true);
-                    }}
+                    onOpenSettings={(section = 'general') => { void window.electronAPI.openSettingsSection(section); }}
                     ollamaPullStatus={ollamaPullStatus}
                     ollamaPullPercent={ollamaPullPercent}
                     ollamaPullMessage={ollamaPullMessage}
                   />
                 </div>
-                <SettingsOverlay
-                  isOpen={isSettingsOpen}
-                  onClose={() => {
-                    setIsSettingsOpen(false);
-                  }}
-                  initialTab={settingsInitialTab}
-                />
                 <ToastViewport />
               </ToastProvider>
             </QueryClientProvider>

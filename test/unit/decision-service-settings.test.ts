@@ -17,9 +17,9 @@ t.test('Proactive help has a plain setup link, keeps its Test, and saves exactly
     t.notMatch(host.html(), 'type="password"');
     t.notMatch(host.html(), '>Base URL</label>');
     t.notMatch(host.html(), '>Remove</button>');
-    host.click('Provider setup');
+    host.click('Connections');
     t.equal(opened, 1, 'the link calls Settings navigation');
-    t.equal(host.control('button', 'Provider setup').props.type, 'button');
+    t.equal(host.control('button', 'Connections').props.type, 'button');
     host.change('input', 'Model id', 'invented-new-model');
     host.click('Test decision model'); await host.settle();
     t.ok(isDeepStrictEqual(tests, [{ model: 'invented-new-model', baseUrl: gateSettings.baseUrl }]), 'existing Test uses the saved endpoint/key and draft model');
