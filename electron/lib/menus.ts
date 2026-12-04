@@ -27,14 +27,23 @@ export function meetingItem(appState: AppState, command: 'start' | 'stop', enabl
   }
 }
 
-/** The overlay toggle names the action that will happen, as macOS menus do; both menus rebuild on the window's show and hide. */
+/**
+ * The overlay item names the action that will happen and does it: it hides the shown overlay and brings a hidden
+ * one back through the same show path as the launcher, so the Windows shield and the window settings stay as they
+ * are. Both menus rebuild on the window's show and hide; with no meeting there is no overlay to act on.
+ */
 export function overlayVisibilityItem(appState: AppState, accelerator?: string): MenuItemConstructorOptions {
-  const overlay = appState.getWindowHelper().getOverlayWindow()
+  const windowHelper = appState.getWindowHelper()
+  const overlay = windowHelper.getOverlayWindow()
   const visible = !!overlay && !overlay.isDestroyed() && overlay.isVisible()
   return {
     label: visible ? 'Hide Overlay' : 'Show Overlay',
     accelerator,
-    click: () => { appState.toggleMainWindow() },
+    enabled: appState.getIsMeetingActive(),
+    click: () => {
+      if (visible) windowHelper.hideOverlay()
+      else windowHelper.switchToOverlay(true)
+    },
   }
 }
 
