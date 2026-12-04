@@ -32,6 +32,7 @@ export class SonioxStreamingSTT extends EventEmitter {
     private isActive = false;
     private shouldReconnect = false;
     private configSent = false;
+    private hasAnswered = false; // the server has sent anything but an error on this connection
 
     private sampleRate = 16000;
     private numChannels = 1;
@@ -180,6 +181,7 @@ export class SonioxStreamingSTT extends EventEmitter {
         console.log(`[SonioxStreaming] Connecting (rate=${this.sampleRate}, ch=${this.numChannels})...`);
 
         this.configSent = false;
+        this.hasAnswered = false;
         this.ws = new WebSocket(SONIOX_WEBSOCKET_URL);
 
         this.ws.on('open', () => {
@@ -232,8 +234,14 @@ export class SonioxStreamingSTT extends EventEmitter {
                 if (msg.error_code) {
                     console.error(`[SonioxStreaming] Server error: ${msg.error_code} - ${msg.error_message}`);
                     this.emit('error', new Error(`Soniox: ${msg.error_code} - ${msg.error_message}`));
+                    // An error before any answer means the service refused the request (a bad key or setting).
+                    if (!this.hasAnswered) {
+                        this.shouldReconnect = false;
+                        this.ws?.close();
+                    }
                     return;
                 }
+                this.hasAnswered = true;
 
                 // Parse tokens from response
                 const tokens = msg.tokens;

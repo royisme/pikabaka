@@ -266,20 +266,17 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
                         break;
 
                     case 'auth_error':
-                        console.error('[ElevenLabsStreaming] Auth error — check key scope/permissions in ElevenLabs dashboard:', msg);
-                        this.emit('error', msg);
-                        // Stop reconnection loops for auth failures to save API credits
-                        this.shouldReconnect = false;
-                        if (this.ws) {
-                            this.ws.close();
-                        }
+                        this.rejectRequest(msg, msgType);
                         break;
 
                     default:
-                        // Log other messages for debugging (e.g. metadata or unknowns)
-                        if (msg.error) {
+                        // The first message of a connection is session_started; anything else before it is the
+                        // service refusing the request (a bad model, parameter or key).
+                        if (!this.isSessionReady) {
+                            this.rejectRequest(msg, msgType);
+                        } else if (msg.error) {
                             console.error('[ElevenLabsStreaming] Server error:', msg.error);
-                            this.emit('error', msg.error);
+                            this.emit('error', new Error(this.serviceText(msg, msgType)));
                         } else {
                             console.log('[ElevenLabsStreaming] Received message:', msgType, Object.keys(msg));
                         }
@@ -307,6 +304,22 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
             console.error('[ElevenLabsStreaming] WS error:', err);
             this.emit('error', err);
         });
+    }
+
+    /** The service refused the request: reconnecting would be refused again, so stop and show its own words. */
+    private rejectRequest(msg: Record<string, any>, msgType: string): void {
+        if (!this.shouldReconnect) return; // the service may send several errors before the socket closes
+        const text = this.serviceText(msg, msgType);
+        console.error('[ElevenLabsStreaming] Request rejected:', text);
+        this.shouldReconnect = false;
+        this.emit('error', new Error(text));
+        this.ws?.close();
+    }
+
+    /** The text of a server error message (a string or an object with a message), else its type. */
+    private serviceText(msg: Record<string, any>, msgType: string): string {
+        const detail = msg.error ?? msg.message;
+        return (typeof detail === 'string' ? detail : detail?.message) || msgType || 'unknown error message';
     }
 
     private scheduleReconnect(): void {
