@@ -26,7 +26,7 @@ async function collect(stream: AsyncIterable<string>) {
     return text;
 }
 
-function setup(t: Test, stream: boolean, native: boolean) {
+function setup(t: Test, native: boolean) {
     const dir = mkdtempSync(path.join(tmpdir(), 'pika-document-answers-'));
     t.teardown(() => rmSync(dir, { recursive: true, force: true }));
     const settings = mockRequire(file('services/SettingsManager'), {
@@ -61,9 +61,8 @@ function setup(t: Test, stream: boolean, native: boolean) {
     Reflect.set(helper, 'streamViaConnectionChat', async function* (_connection: unknown, _model: string, system: string, user: string) {
         requests.push({ system, user }); yield reply;
     });
-    const ask = (context: string | null = liveContext) => stream
-        ? collect(helper.streamChat(question, undefined, context ?? undefined))
-        : helper.chatWithGemini(question, undefined, context ?? undefined);
+    const ask = (context: string | null = liveContext) =>
+        collect(helper.streamChat(question, undefined, context ?? undefined));
     const add = async (type: DocType, name: string, texts: string[], embedding = vector, indexed = true) => {
         const id = manager.insertDocument(type, name, texts.join('\n'), null);
         const ids = manager.saveChunks(id, texts.map(text => ({ text })));
@@ -74,10 +73,10 @@ function setup(t: Test, stream: boolean, native: boolean) {
 }
 
 for (const native of [false, true]) {
-    for (const stream of [false, true]) {
+    for (const stream of [true]) {
         const mode = `${native ? 'native' : 'JS'} ${stream ? 'streaming' : 'non-streaming'}`;
         t.test(`${mode}: Materials on and a matching document: the context has the block with the file name and no candidate wording, including for a user with no notes`, async t => {
-            const f = setup(t, stream, native);
+            const f = setup(t, native);
             const baseline = await f.ask();
             const system = f.requests[0].system;
             await f.add(DocType.MATERIAL, 'inventory.md', [documentText]);
@@ -93,7 +92,7 @@ for (const native of [false, true]) {
         });
 
         t.test(`${mode}: Materials off: nothing is added`, async t => {
-            const f = setup(t, stream, native);
+            const f = setup(t, native);
             f.switches.set('answerUsesMaterials', false);
             t.equal(await f.ask(), reply);
             const baseline = f.requests[0];
@@ -112,7 +111,7 @@ for (const native of [false, true]) {
         });
 
         t.test(`${mode}: one embedding request per question; the notes path is unchanged`, async t => {
-            const f = setup(t, stream, native);
+            const f = setup(t, native);
             const note = 'Invented violet note about the lantern plan.';
             await f.add(DocType.NOTES, 'notes.txt', [note]);
             // Compare at the same depth level; the first two questions deliberately change it.
@@ -135,7 +134,7 @@ for (const native of [false, true]) {
         });
 
         t.test(`${mode}: a failing lookup never breaks the answer`, async t => {
-            const f = setup(t, stream, native);
+            const f = setup(t, native);
             await f.add(DocType.MATERIAL, 'inventory.md', [documentText]);
             f.orchestrator.setEmbedQueryFn(async text => { f.embedded.push(text); throw new Error('Synthetic query unavailable'); });
             t.equal(await f.ask(), reply, 'embedding failure still delivers the answer');
@@ -155,7 +154,7 @@ for (const native of [false, true]) {
         });
 
         t.test(`${mode}: the block is capped at five passages of 400 characters`, async t => {
-            const f = setup(t, stream, native);
+            const f = setup(t, native);
             await f.add(DocType.NOTES, 'notes.txt', Array.from({ length: 8 }, (_, i) => `Invented candidate note ${i}.`));
             const texts = Array.from({ length: 7 }, (_, i) => `Invented document ${i}. ${'lantern '.repeat(100)}`);
             for (let i = 0; i < texts.length; i++) {
@@ -171,7 +170,7 @@ for (const native of [false, true]) {
 
         t.test(`${mode}: unindexed, incompatible and unrelated documents add no block`, async t => {
             for (const kind of ['unindexed', 'provider', 'dimensions', 'score', 'model changed', 'no embedder']) {
-                const f = setup(t, stream, native);
+                const f = setup(t, native);
                 const embedding = kind === 'provider' ? { ...vector, provider: 'example:other' }
                     : kind === 'dimensions' ? { ...vector, embedding: [1, 0], dimensions: 2 }
                     : kind === 'score' ? { ...vector, embedding: [0, 1, 0] } : vector;
@@ -186,7 +185,7 @@ for (const native of [false, true]) {
     }
 
     t.test(`${native ? 'native' : 'JS'}: a verbatimPrompt call gets no block`, async t => {
-        const f = setup(t, true, native);
+        const f = setup(t, native);
         await f.add(DocType.NOTES, 'notes.txt', ['Invented violet note.']);
         await f.add(DocType.MATERIAL, 'inventory.md', [documentText]);
         t.equal(await collect(f.helper.streamChat(question, undefined, liveContext, 'Invented exact system.', { verbatimPrompt: true })), reply);
@@ -200,7 +199,7 @@ for (const native of [false, true]) {
 }
 
 t.test('the document block is prepared only with a question, the Materials switch, an embedder and document vectors', async t => {
-    const f = setup(t, false, false);
+    const f = setup(t, false);
     t.equal(f.orchestrator.prepareDocumentContext(question), null, 'no document vectors yet');
     await f.add(DocType.NOTES, 'notes.txt', ['Invented note about the blue cabinet inventory.']);
     t.equal(f.orchestrator.prepareDocumentContext(question), null, 'note vectors alone are not document vectors');

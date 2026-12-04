@@ -1,7 +1,7 @@
 import { BrowserWindow } from 'electron';
 import type { AppState } from '../main';
 import { safeHandle } from './safeHandle';
-import { reportAgentError, type ThreadLine } from '../agent/MeetingAgent';
+import { reportAgentError } from '../agent/MeetingAgent';
 import { testAgentModel } from '../agent/agentTest';
 import { CredentialsManager } from '../services/CredentialsManager';
 
@@ -92,18 +92,5 @@ export function registerAgentHandlers(appState: AppState): void {
       }
     }
     return { success: true };
-  });
-
-  safeHandle('agent-get-thread', async (): Promise<ThreadLine[]> => {
-    const meetingId = appState.getCurrentMeetingId();
-    if (!meetingId) {
-      return [];
-    }
-    try {
-      return await agent.getThread(meetingId);
-    } catch (error) {
-      reportAgentError(error, meetingId);
-      return [];
-    }
   });
 }

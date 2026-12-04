@@ -54,11 +54,10 @@ t.test('every provider and every entry point receives the same chat system promp
             received.push([connection.id, String(args[2])]);
             yield 'Invented reply';
         });
-        await llm.chatWithGemini('Invented question');
         await collect(llm.streamChat('Invented question'));
         await collect(llm.streamChatWithGemini('Invented question'));
     }
-    t.same(received.map(([id]) => id), CONNECTIONS.flatMap(connection => [connection.id, connection.id, connection.id]), 'three entry points per provider');
+    t.same(received.map(([id]) => id), CONNECTIONS.flatMap(connection => [connection.id, connection.id]), 'two entry points per provider');
     const prompts = new Set(received.map(([, prompt]) => prompt));
     t.equal(prompts.size, 1, 'one system prompt for every provider path');
     t.ok(received.every(([, prompt]) => prompt.includes(systemPrompt())), 'the system prompt is the chat task prompt');
@@ -77,7 +76,6 @@ t.test('an edited chat text is the system prompt every provider type receives, w
             received.push([connection.id, String(args[2])]);
             yield 'Invented reply';
         });
-        await llm.chatWithGemini('Invented question');
         await collect(llm.streamChat('Invented question'));
         await collect(llm.streamChatWithGemini('Invented question'));
     }
@@ -95,7 +93,6 @@ type Recorder = {
 function recorder(): Recorder {
     const seen: string[] = [];
     const llm = {
-        chat: async (...args: unknown[]) => { seen.push(String(args[3])); return 'Invented reply'; },
         streamChat: async function* (...args: unknown[]) { seen.push(String(args[3])); yield 'Invented reply'; },
     };
     return { seen, llm: llm as unknown as Helper };
@@ -105,14 +102,6 @@ const MOCKED_HELPER = { [LLM_HELPER]: { LLMHelper: class {} } };
 
 t.test('each answer class sends its own task prompt', async (t) => {
     const cases: Array<[string, string, (helper: Helper) => Promise<unknown>]> = [
-        ['AnswerLLM', 'answer', async (llm) => {
-            const { AnswerLLM } = mockRequire(path.resolve('electron/llm/AnswerLLM.ts'), MOCKED_HELPER) as typeof import('../../electron/llm/AnswerLLM');
-            return new AnswerLLM(llm).generate('Invented question');
-        }],
-        ['AssistLLM', 'assist', async (llm) => {
-            const { AssistLLM } = mockRequire(path.resolve('electron/llm/AssistLLM.ts'), MOCKED_HELPER) as typeof import('../../electron/llm/AssistLLM');
-            return new AssistLLM(llm).generate('Invented context');
-        }],
         ['AskLLM', 'ask', async (llm) => {
             const { AskLLM } = mockRequire(path.resolve('electron/llm/AskLLM.ts'), MOCKED_HELPER) as typeof import('../../electron/llm/AskLLM');
             return new AskLLM(llm).generate('Invented question');

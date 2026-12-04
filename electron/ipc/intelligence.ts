@@ -7,17 +7,6 @@ export function registerIntelligenceHandlers(appState: AppState): void {
   // Intelligence Mode Handlers
   // ==========================================
 
-  // MODE 1: Assist (Passive observation)
-  safeHandle("generate-assist", async () => {
-    try {
-      const intelligenceManager = appState.getIntelligenceManager();
-      const insight = await intelligenceManager.runAssistMode();
-      return { insight };
-    } catch (error: unknown) {
-      throw error;
-    }
-  });
-
   // The one question to ask the other party
   safeHandle("generate-ask", async () => {
     try {
@@ -56,43 +45,6 @@ export function registerIntelligenceHandlers(appState: AppState): void {
       throw error;
     }
   });
-
-  // MODE 5: Manual Answer (Fallback)
-  safeHandle("submit-manual-question", async (_, question: string) => {
-    try {
-      const intelligenceManager = appState.getIntelligenceManager();
-      const answer = await intelligenceManager.runManualAnswer(question);
-      return { answer, question };
-    } catch (error: unknown) {
-      throw error;
-    }
-  });
-
-  // Get current intelligence context
-  safeHandle("get-intelligence-context", async () => {
-    try {
-      const intelligenceManager = appState.getIntelligenceManager();
-      return {
-        context: intelligenceManager.getFormattedContext(),
-        lastAssistantMessage: intelligenceManager.getLastAssistantMessage(),
-        activeMode: intelligenceManager.getActiveMode()
-      };
-    } catch (error: unknown) {
-      throw error;
-    }
-  });
-
-  // Reset intelligence state
-  safeHandle("reset-intelligence", async () => {
-    try {
-      const intelligenceManager = appState.getIntelligenceManager();
-      intelligenceManager.reset();
-      return { success: true };
-    } catch (error: unknown) {
-      return { success: false, error: (error instanceof Error ? error.message : String(error)) };
-    }
-  });
-
 
   // Service Account Selection
   safeHandle("select-service-account", async () => {

@@ -61,7 +61,7 @@ function host(settlement: Settlement) {
     const stub = () => StubLLM;
     const { IntelligenceEngine } = mockRequire(at('electron/core/IntelligenceEngine.ts'), {
         [at('electron/llm/index.ts')]: {
-            AnswerLLM: stub(), AssistLLM: stub(), AskLLM: stub(), FollowUpLLM: stub(), RecapLLM: stub(),
+            AskLLM: stub(), FollowUpLLM: stub(), RecapLLM: stub(),
         },
     }) as { IntelligenceEngine: typeof Engine };
 
@@ -76,36 +76,6 @@ function host(settlement: Settlement) {
     }
     return { engine, tracker, events };
 }
-
-t.test('a manual answer that fails after a newer run started reports nothing', async t => {
-    const failure = deferred<string>();
-    const h = host({ generate: failure.promise });
-    const run = h.engine.runManualAnswer('Invented question.');
-    await tick();
-    const newer = h.engine.runAsk();
-    failure.reject(new Error('Synthetic provider failure'));
-    t.equal(await run, null);
-
-    t.equal(h.events.some(event => event === 'error:Synthetic provider failure'), false);
-    t.equal(h.tracker.written.length, 0);
-    t.equal(h.engine.getActiveMode(), 'ask');
-    void newer;
-});
-
-t.test('an assist insight that fails after a newer run started reports nothing', async t => {
-    const failure = deferred<string>();
-    const h = host({ generate: failure.promise });
-    Reflect.set(h.engine, 'activeMode', 'idle');
-    const run = h.engine.runAssistMode();
-    await tick();
-    const newer = h.engine.runAsk();
-    failure.reject(new Error('Synthetic provider failure'));
-    t.equal(await run, null);
-
-    t.equal(h.events.some(event => event === 'error:Synthetic provider failure'), false);
-    t.equal(h.engine.getActiveMode(), 'ask');
-    void newer;
-});
 
 t.test('an old stream that ends without a token writes nothing and keeps the newer mode', async t => {
     const finish = deferred<void>();
@@ -171,25 +141,3 @@ t.test('a cancelled stream that ends without a last token writes nothing', async
     t.equal(h.engine.getActiveMode(), 'ask', 'the newer mode is preserved');
     void newer;
 });
-
-for (const [name, start] of [
-    ['manual', (engine: Engine) => engine.runManualAnswer('Invented question.')],
-    ['assist', (engine: Engine) => engine.runAssistMode()],
-] as const) {
-    t.test(`a ${name} answer that succeeds after a newer run started is not used`, async t => {
-        const success = deferred<string>();
-        const h = host({ generate: success.promise });
-        Reflect.set(h.engine, 'activeMode', 'idle');
-        const run = start(h.engine);
-        await tick();
-        const newer = h.engine.runAsk();
-        success.resolve('Invented late answer.');
-        t.equal(await run, null, 'the superseded run returns nothing');
-
-        t.equal(h.tracker.written.length, 0, 'no answer reaches the session');
-        t.equal(h.tracker.usage.length, 0, 'no usage is recorded');
-        t.equal(h.events.some(event => event.startsWith('manual_answer_result:') || event.startsWith('assist_update:')), false, 'nothing is emitted for the stale run');
-        t.equal(h.engine.getActiveMode(), 'ask', 'the newer mode is preserved');
-        void newer;
-    });
-}

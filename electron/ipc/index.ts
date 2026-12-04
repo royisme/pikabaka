@@ -26,7 +26,7 @@ export function initializeIpcHandlers(appState: AppState): void {
   registerRagHandlers(appState)
   registerKnowledgeHandlers(appState)
   registerTranslationHandlers(appState)
-  registerMiscHandlers(appState)
+  registerMiscHandlers()
   registerGateHandlers(appState)
   registerApprovalHandlers()
   registerConnectionHandlers(appState)

@@ -75,12 +75,6 @@ export function registerMeetingHandlers(appState: AppState): void {
     return { success: true };
   });
 
-  safeHandle("flush-database", async () => {
-    await appState.getMeetingAgent().deleteAllStores();
-    const result = DatabaseManager.getInstance().clearAllData();
-    return { success: result };
-  });
-
   safeHandle("open-external", async (event, url: string) => {
     try {
       const parsed = new URL(url);

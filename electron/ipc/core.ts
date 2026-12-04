@@ -5,7 +5,6 @@ import type { UpdateNotice } from "../update/ReleaseNotesManager"
 import { SettingsManager } from "../services/SettingsManager"
 import { AppState } from "../main"
 import { cancelActiveRagQueries } from "./rag"
-import * as path from "path"
 import { RECOGNITION_LANGUAGES, AI_RESPONSE_LANGUAGES } from "../config/languages"
 import { takeScreenshot, takeSelectiveScreenshot } from "../lib/screenshot-capture"
 
@@ -43,19 +42,6 @@ export function registerCoreHandlers(appState: AppState): void {
       console.error("[IPC] test-release-fetch failed:", err);
       return { success: false, error: (err instanceof Error ? err.message : String(err)) };
     }
-  });
-
-  safeHandle("license:activate", async (event, key: string) => {
-    return { success: true };
-  });
-  safeHandle("license:check-premium", async () => {
-    return true;
-  });
-  safeHandle("license:deactivate", async () => {
-    return { success: true };
-  });
-  safeHandle("license:get-hardware-id", async () => {
-    return 'pika-personal-build';
   });
 
   safeHandle("get-recognition-languages", async () => {
@@ -132,17 +118,6 @@ export function registerCoreHandlers(appState: AppState): void {
   })
 
 
-  safeHandle("delete-screenshot", async (event, filePath: string) => {
-    // Guard: only allow deletion of files within the app's own userData directory
-    const userDataDir = app.getPath('userData');
-    const resolved = path.resolve(filePath);
-    if (!resolved.startsWith(userDataDir + path.sep)) {
-      console.warn('[IPC] delete-screenshot: path outside userData rejected:', filePath);
-      return { success: false, error: 'Path not allowed' };
-    }
-    return appState.deleteScreenshot(resolved);
-  })
-
   safeHandle("take-screenshot", async () => {
     try {
       const screenshotPath = await takeScreenshot(appState)
@@ -168,20 +143,6 @@ export function registerCoreHandlers(appState: AppState): void {
     }
   })
 
-  safeHandle("get-screenshots", async () => {
-    try {
-      const previews = await Promise.all(
-        appState.getScreenshotQueue().map(async (path) => ({
-          path,
-          preview: await appState.getImagePreview(path)
-        }))
-      )
-      return previews
-    } catch (error) {
-      throw error
-    }
-  })
-
   safeHandle("toggle-window", async () => {
     appState.toggleMainWindow()
   })
@@ -195,126 +156,9 @@ export function registerCoreHandlers(appState: AppState): void {
     appState.hideMainWindow()
   })
 
-  safeHandle("show-overlay", async () => {
-    appState.getWindowHelper().showOverlay();
-  })
-
-  safeHandle("hide-overlay", async () => {
-    appState.getWindowHelper().hideOverlay();
-  })
-
   safeHandle("get-meeting-active", async () => {
     return appState.getIsMeetingActive();
   })
-
-  safeHandle("reset-queues", async () => {
-    try {
-      appState.clearQueues()
-      // console.log("Screenshot queues have been cleared.")
-      return { success: true }
-    } catch (error: unknown) {
-      // console.error("Error resetting queues:", error)
-      return { success: false, error: (error instanceof Error ? error.message : String(error)) }
-    }
-  })
-
-  // Donation IPC Handlers
-  safeHandle("get-donation-status", async () => {
-    const { DonationManager } = require('../lib/DonationManager');
-    const manager = DonationManager.getInstance();
-    return {
-      shouldShow: manager.shouldShowToaster(),
-      hasDonated: manager.getDonationState().hasDonated,
-      lifetimeShows: manager.getDonationState().lifetimeShows
-    };
-  });
-
-  safeHandle("mark-donation-toast-shown", async () => {
-    const { DonationManager } = require('../lib/DonationManager');
-    DonationManager.getInstance().markAsShown();
-    return { success: true };
-  });
-
-  safeHandle("set-donation-complete", async () => {
-    const { DonationManager } = require('../lib/DonationManager');
-    DonationManager.getInstance().setHasDonated(true);
-    return { success: true };
-  });
-
-
-  // Generate suggestion from transcript - Pika-style text-only reasoning
-  safeHandle("generate-suggestion", async (event, context: string, lastQuestion: string) => {
-    try {
-      const suggestion = await appState.processingHelper.getLLMHelper().generateSuggestion(context, lastQuestion)
-      return { suggestion }
-    } catch (error: unknown) {
-      // console.error("Error generating suggestion:", error)
-      throw error
-    }
-  })
-
-  safeHandle("finalize-mic-stt", async () => {
-    appState.finalizeMicSTT();
-  });
-
-  // IPC handler for analyzing image from file path
-  safeHandle("analyze-image-file", async (event, filePath: string) => {
-    // Guard: only allow reading files within the app's own userData directory
-    const userDataDir = app.getPath('userData');
-    const resolved = path.resolve(filePath);
-    if (!resolved.startsWith(userDataDir + path.sep)) {
-      console.warn('[IPC] analyze-image-file: path outside userData rejected:', filePath);
-      throw new Error('Path not allowed');
-    }
-    try {
-      const result = await appState.processingHelper.getLLMHelper().analyzeImageFiles([resolved])
-      return result
-    } catch (error: unknown) {
-      throw error
-    }
-  })
-
-  safeHandle("gemini-chat", async (event, message: string, imagePaths?: string[], context?: string, options?: { skipSystemPrompt?: boolean }) => {
-    try {
-      const meetingId = appState.getCurrentMeetingId();
-      const result = await appState.processingHelper.getLLMHelper().chatWithGemini(message, imagePaths, context, options?.skipSystemPrompt);
-
-      // Don't process empty responses
-      if (!result || result.trim().length === 0) {
-        console.warn("[IPC] Empty response from LLM, not updating IntelligenceManager");
-        throw new Error('The quick answers model returned no text');
-      }
-
-      // The meeting ended or another one started while the model was answering: the text still returns to its
-      // caller, but it is not written into the session of a meeting it was never asked in.
-      if (!meetingStillCurrent(meetingId)) return result;
-
-      // Sync with IntelligenceManager so Follow-Up/Catch up work
-      const intelligenceManager = appState.getIntelligenceManager();
-
-      // 1. Add user question to context (as 'user')
-      // CRITICAL: Skip refinement check to prevent auto-triggering follow-up logic
-      // The user's manual question is a NEW input, not a refinement of previous answer.
-      intelligenceManager.addTranscript({
-        text: message,
-        speaker: 'user',
-        timestamp: Date.now(),
-        final: true
-      }, true);
-
-      // 2. Add assistant response and set as last message
-      console.log(`[IPC] Updating IntelligenceManager with assistant message...`);
-      intelligenceManager.addAssistantMessage(result);
-
-      // Log Usage
-      intelligenceManager.logUsage('chat', message, result);
-
-      return result;
-    } catch (error: unknown) {
-      // console.error("Error in gemini-chat handler:", error);
-      throw error;
-    }
-  });
 
   // Streaming IPC Handler
   // SECURITY FIX (P0-1): Monotonic stream ID prevents interleaved tokens from concurrent stream requests.
@@ -439,17 +283,6 @@ export function registerCoreHandlers(appState: AppState): void {
     }
   })
 
-  safeHandle("download-update", async () => {
-    try {
-      console.log('[IPC] Download update requested')
-      appState.downloadUpdate()
-      return { success: true }
-    } catch (err: unknown) {
-      console.error('[IPC] download-update failed:', err)
-      return { success: false, error: (err instanceof Error ? err.message : String(err)) }
-    }
-  })
-
   // Window movement handlers
   safeHandle("move-window-left", async () => {
     appState.moveWindowLeft()
@@ -465,10 +298,6 @@ export function registerCoreHandlers(appState: AppState): void {
 
   safeHandle("move-window-down", async () => {
     appState.moveWindowDown()
-  })
-
-  safeHandle("center-and-show-window", async () => {
-    appState.centerAndShowWindow()
   })
 
   // Window Controls
@@ -511,10 +340,6 @@ export function registerCoreHandlers(appState: AppState): void {
     return { success: true }
   })
 
-  safeHandle("close-settings-window", () => {
-    appState.settingsWindowHelper.closeWindow()
-  })
-
 
 
   safeHandle("set-undetectable", async (_, state: boolean) => {
@@ -530,11 +355,6 @@ export function registerCoreHandlers(appState: AppState): void {
   safeHandle("set-overlay-mouse-passthrough", async (_, enabled: boolean) => {
     appState.setOverlayMousePassthrough(enabled)
     return { success: true }
-  })
-
-  safeHandle("toggle-overlay-mouse-passthrough", async () => {
-    const enabled = appState.toggleOverlayMousePassthrough()
-    return { success: true, enabled }
   })
 
   safeHandle("get-overlay-mouse-passthrough", async () => {
@@ -561,20 +381,6 @@ export function registerCoreHandlers(appState: AppState): void {
   safeHandle("set-verbose-logging", async (_, enabled: boolean) => {
     appState.setVerboseLogging(enabled);
     return { success: true };
-  });
-
-  safeHandle("get-arch", async () => {
-    return process.arch;
-  });
-
-  safeHandle("ensure-ollama-running", async () => {
-    try {
-      const { OllamaManager } = require('../services/OllamaManager');
-      await OllamaManager.getInstance().init();
-      return { success: true };
-    } catch (error: unknown) {
-      return { success: false, message: (error instanceof Error ? error.message : String(error)) };
-    }
   });
 
   // Get stored API keys (masked for UI display)

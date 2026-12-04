@@ -26,7 +26,7 @@ async function collect(stream: AsyncIterable<string>): Promise<string> {
     return text;
 }
 
-t.test('interactive generation resolves the quick-answers row, including screenshots and structured results', async t => {
+t.test('interactive generation resolves the quick-answers row, including structured results', async t => {
     const manager = Object.create(CredentialsManager.prototype) as CredentialsManager;
     Reflect.set(manager, 'credentials', {});
     const connection: Connection = { id: 'invented-host', name: 'Invented host', type: 'openai', baseUrl: 'http://localhost:1234/v1', apiKey: '', builtin: false };
@@ -43,30 +43,17 @@ t.test('interactive generation resolves the quick-answers row, including screens
         yield '{"solution":';
         yield '{"code":"invented"}}';
     });
-    await llm.analyzeImageFiles(['invented.png']);
     t.equal(await llm.generateContentStructured('Invented JSON request'), '{"solution":{"code":"invented"}}');
-    await llm.generateSuggestion('Invented context', 'Invented question');
-    await llm.chatWithGemini('Invented question');
-    t.same(jobs, ['chat', 'chat', 'chat', 'chat', 'chat']);
+    t.same(jobs, ['chat']);
     t.ok(requests.every(args => args[0] === connection && args[1] === 'exact-unprefixed-id'));
-    t.same(requests[0][4], ['invented.png']);
 });
 
-t.test('missing selections and provider failures are not replaced with another model or an apology', async t => {
+t.test('a missing selection is not replaced with another model or an apology', async t => {
     const manager = Object.create(CredentialsManager.prototype) as CredentialsManager;
     Reflect.set(manager, 'credentials', {});
     CredentialsManager.getInstance = () => manager;
     const llm = helper();
     await t.rejects(llm.generateContentStructured('Invented request'), { message: 'Choose the quick answers model in Settings, Models & Agent' });
-    manager.resolveModelUse = () => ({ connection: {} as Connection, model: 'invented' });
-    let calls = 0;
-    const failure = new Error('Invented host rejected images: HTTP 400');
-    Reflect.set(llm, 'streamViaConnectionChat', async function* () {
-        calls++;
-        throw failure;
-    });
-    await t.rejects(llm.analyzeImageFiles(['invented.png']), failure);
-    t.equal(calls, 1);
 });
 
 t.test('each connection protocol preserves role history and receives the abort signal', async t => {

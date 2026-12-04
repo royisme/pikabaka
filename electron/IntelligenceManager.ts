@@ -131,10 +131,6 @@ export class IntelligenceManager extends EventEmitter {
     // Mode Executors (delegates to engine)
     // ============================================
 
-    async runAssistMode(): Promise<string | null> {
-        return this.engine.runAssistMode();
-    }
-
     async runFollowUp(intent: string, userRequest?: string): Promise<string | null> {
         return this.engine.runFollowUp(intent, userRequest);
     }
@@ -145,10 +141,6 @@ export class IntelligenceManager extends EventEmitter {
 
     async runAsk(): Promise<string | null> {
         return this.engine.runAsk();
-    }
-
-    async runManualAnswer(question: string): Promise<string | null> {
-        return this.engine.runManualAnswer(question);
     }
 
     // ============================================
