@@ -37,6 +37,32 @@ const field = (data: unknown, key: string): unknown =>
 const asString = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 const asText = (value: unknown): string => asString(value) ?? '';
 
+/**
+ * An upload failure that carries the service's own words, e.g. "The model x does not exist (HTTP 400)".
+ * The service explains a rejected request in `response.data`; the axios message only names the status.
+ */
+export const describeUploadError = (err: unknown): Error => {
+    const response = field(err, 'response');
+    let body = field(response, 'data');
+    if (typeof body === 'string') {
+        try {
+            body = JSON.parse(body);
+        } catch {
+            // Not JSON: the body itself is the explanation.
+        }
+    }
+    const text = (
+        asString(field(body, 'message'))
+        ?? asString(field(field(body, 'error'), 'message'))
+        ?? asString(field(body, 'error'))
+        ?? asString(field(field(body, 'detail'), 'message'))
+        ?? asString(body)
+    )?.trim().slice(0, 300);
+    const status = field(response, 'status');
+    if (text) return new Error(typeof status === 'number' ? `${text} (HTTP ${status})` : text);
+    return err instanceof Error ? err : new Error(String(err));
+};
+
 type ProviderConfigFactory = (apiKey: string, region?: string, languageKey?: string) => RestSttProviderConfig;
 
 const PROVIDER_CONFIGS: Record<RestSttProvider, ProviderConfigFactory> = {
@@ -351,8 +377,9 @@ export class RestSTT extends EventEmitter {
                 });
             }
         } catch (err) {
-            console.error(`[RestSTT] Upload error:`, err);
-            this.emit('error', err instanceof Error ? err : new Error(String(err)));
+            const error = describeUploadError(err);
+            console.error(`[RestSTT] Upload error: ${error.message}`);
+            this.emit('error', error);
         } finally {
             this.isUploading = false;
 
