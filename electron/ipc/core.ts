@@ -333,11 +333,7 @@ export function registerCoreHandlers(appState: AppState): void {
   // The quick settings popup has no audio section; the full settings live in the launcher window. Opening
   // them for a section does not switch window mode, so a running meeting keeps its overlay.
   safeHandle("open-settings-section", (_event, section: string) => {
-    const launcher = appState.getWindowHelper().getLauncherWindow()
-    if (!launcher || launcher.isDestroyed()) return { success: false }
-    launcher.webContents.send('open-settings-section', { section })
-    appState.getWindowHelper().showLauncherAlongside()
-    return { success: true }
+    return { success: appState.getWindowHelper().openSettingsSection(section) }
   })
 
 
