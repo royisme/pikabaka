@@ -230,9 +230,9 @@ t.test('a refused Save and a failed Test show the real returned message in a rea
     t.match(html, 'Invented refusal: the header is reserved for the HTTP client');
     t.match(html, 'role="alert"');
     t.notMatch(html, '● Saved');
-    t.match(html, '>Edit Invented gateway</h4>', 'a refused Save keeps the editor open with its fields');
+    t.match(html, '>Edit Invented gateway</h3>', 'a refused Save keeps the editor open with its fields');
     host.click('Test'); await host.settle();
-    t.match(host.html(), '✕ Test failed: Invented Test failure: the host refused the request');
+    t.match(host.html(), 'Test failed: Invented Test failure: the host refused the request');
 });
 
 t.test('a built-in editor sends no header edits at all', async t => {

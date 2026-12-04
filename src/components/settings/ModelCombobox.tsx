@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { inputClass } from './buttonStyles';
 
 interface ModelComboboxProps {
     id?: string;
@@ -7,8 +8,6 @@ interface ModelComboboxProps {
     options: string[];
     placeholder?: string;
     disabled?: boolean;
-    /** Replaces the field's default look (a taller one that fills a form column). */
-    className?: string;
     onChange: (value: string) => void;
     onSelect?: (value: string) => void;
     /** Called with the typed text when focus leaves the field. */
@@ -23,7 +22,7 @@ const EDGE = 12;
  * typed; the list filters as you type, scrolls inside a fixed maximum height, and opens upward when
  * there is more room above the field than below, so it never runs off the window.
  */
-const ModelCombobox: React.FC<ModelComboboxProps> = ({ id, value, options, placeholder, disabled, className, onChange, onSelect, onBlur }) => {
+const ModelCombobox: React.FC<ModelComboboxProps> = ({ id, value, options, placeholder, disabled, onChange, onSelect, onBlur }) => {
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(-1);
     const [place, setPlace] = useState<{ top: number; left: number; width: number; maxHeight: number; up: boolean } | null>(null);
@@ -121,7 +120,7 @@ const ModelCombobox: React.FC<ModelComboboxProps> = ({ id, value, options, place
                 // does not take focus away from the field (see the list's onMouseDown), so scrolling it is safe.
                 onBlur={() => { setOpen(false); onBlur?.(value); }}
                 onKeyDown={onKeyDown}
-                className={className ?? 'min-w-0 w-full h-11 bg-bg-input border border-border-subtle rounded-lg px-3 text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:border-accent-primary transition-colors'}
+                className={inputClass}
             />
             {open && hasList && place && createPortal(
                 <ul
@@ -136,7 +135,7 @@ const ModelCombobox: React.FC<ModelComboboxProps> = ({ id, value, options, place
                         maxHeight: place.maxHeight,
                         ...(place.up ? { bottom: window.innerHeight - place.top } : { top: place.top }),
                     }}
-                    className="z-[3000] overflow-y-auto overscroll-contain rounded-lg border border-border-subtle bg-bg-elevated py-1 shadow-xl"
+                    className="z-[3000] overflow-y-auto overscroll-contain rounded-lg border border-outline bg-bg-elevated py-1 shadow-xl"
                 >
                     {list.length === 0 ? (
                         <li className="px-3 py-2 text-xs text-text-tertiary">No match. The text you typed is used as it is.</li>

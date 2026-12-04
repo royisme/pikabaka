@@ -52,7 +52,7 @@ const SettingsWindow: React.FC<{ initialSection: string }> = ({ initialSection }
     return (
         <ProviderNavigation.Provider value={{ editorId: providerEditorId, open: showProviders }}>
             <div className="flex h-full min-h-0 w-full flex-col bg-bg-main">
-                <nav className="flex shrink-0 justify-center gap-1 border-b border-border-subtle bg-bg-sidebar px-3 py-2" aria-label="Settings panes">
+                <nav className="flex shrink-0 justify-center gap-1 border-b border-outline-variant bg-bg-sidebar px-3 py-2" aria-label="Settings panes">
                     {PANES.map(({ id, label, Icon }) => (
                         <button
                             key={id}

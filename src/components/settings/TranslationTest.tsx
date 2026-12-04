@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { secondaryButton } from './buttonStyles';
+import { StatusWord } from './controls';
 
 interface TranslationTestProps {
     provider: string;
@@ -43,21 +44,21 @@ const TranslationTest: React.FC<TranslationTestProps> = ({ provider, model, prom
                     >
                         {test.isPending ? '● Translating…' : 'Test translation'}
                     </button>
-                    <span className="text-[11px] text-text-tertiary">Sends one sample sentence with this model and prompt. Nothing is saved.</span>
+                    <span className="text-[11px] text-text-secondary">Sends one sample sentence with this model and prompt. Nothing is saved.</span>
                 </div>
-                {test.isError && <p className="text-[11px] text-text-primary">✕ {(test.error as Error).message}</p>}
+                {test.isError && <p role="alert" className="text-xs text-text-primary break-words"><StatusWord status="Not working" /> {(test.error as Error).message}</p>}
                 {result && (
-                    <div className="rounded-lg border border-border-subtle bg-bg-input/50 px-3 py-2 space-y-1">
-                        <p className="text-[11px] text-text-tertiary">{result.sample}</p>
+                    <div className="rounded-lg border border-outline-variant px-3 py-2 space-y-1">
+                        <p className="text-[11px] text-text-secondary">{result.sample}</p>
                         {result.success ? (
                             <>
-                                <p className="text-sm text-text-primary">{result.translatedText}</p>
-                                <p className="text-[11px] text-text-tertiary">
+                                <p className="text-[13px] text-text-primary"><StatusWord status="Ready" /> {result.translatedText}</p>
+                                <p className="text-[11px] text-text-secondary">
                                     First text after {seconds(result.firstTokenMs)}, done in {seconds(result.totalMs)}. A call needs the first text within about 1.5 s.
                                 </p>
                             </>
                         ) : (
-                            <p className="text-[11px] text-text-primary">✕ {result.error}</p>
+                            <p className="text-xs text-text-primary break-words"><StatusWord status="Not working" /> {result.error}</p>
                         )}
                     </div>
                 )}

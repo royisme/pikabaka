@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { primaryButton, secondaryButton } from './buttonStyles';
-
-const fieldClass = 'w-full min-w-0 bg-bg-input border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:border-accent-primary transition-colors';
+import { inputClass, secondaryButton, textareaClass } from './buttonStyles';
+import { StatusWord } from './controls';
 
 /**
  * The one scenario: a short brief of what the conversation is, and optionally the language answers are
@@ -30,12 +29,12 @@ const ScenarioSettings: React.FC = () => {
 
     return (
         <div className="min-w-0 space-y-2">
-            <h3 className="text-sm font-bold normal-case tracking-normal text-text-primary">Scenario</h3>
+            <h3 className="text-[13px] font-medium text-text-primary">Scenario</h3>
             <div id="scenario-settings" className="space-y-2">
                 <p className="text-xs text-text-secondary">
                     Tell Pika what this conversation is, in a sentence or two. The answer language is the language you will say aloud; Pika adds a line in your reading language. Empty means follow the conversation.
                 </p>
-                <label htmlFor="scenario-brief" className="text-xs font-medium text-text-primary">What this conversation is</label>
+                <label htmlFor="scenario-brief" className="block text-xs font-medium text-text-primary">What this conversation is</label>
                 <textarea
                     id="scenario-brief"
                     value={briefValue}
@@ -43,17 +42,17 @@ const ScenarioSettings: React.FC = () => {
                     spellCheck={false}
                     onChange={(e) => { save.reset(); setBrief(e.target.value); }}
                     placeholder="An online French class taught in Chinese; I answer the teacher's questions in French."
-                    className={`${fieldClass} max-h-48 resize-y`}
+                    className={`${textareaClass} max-h-48`}
                 />
-                <span className={`block text-[11px] ${overLimit ? 'text-state-danger' : 'text-text-tertiary'}`}>{briefValue.length} / {maxLength}</span>
-                <label htmlFor="scenario-language" className="text-xs font-medium text-text-primary">Answer language</label>
+                <span className={`block text-[11px] ${overLimit ? 'text-state-danger' : 'text-text-secondary'}`}>{briefValue.length} / {maxLength}</span>
+                <label htmlFor="scenario-language" className="block text-xs font-medium text-text-primary">Answer language</label>
                 <input
                     id="scenario-language"
                     type="text"
                     value={languageValue}
                     onChange={(e) => { save.reset(); setLanguage(e.target.value); }}
                     placeholder="French"
-                    className={`${fieldClass} h-11`}
+                    className={inputClass}
                 />
                 <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -68,12 +67,12 @@ const ScenarioSettings: React.FC = () => {
                         type="button"
                         onClick={() => save.mutate({ brief: briefValue, answerLanguage: languageValue })}
                         disabled={save.isPending || !dirty || overLimit}
-                        className={primaryButton}
+                        className={secondaryButton}
                     >
                         {save.isPending ? 'Saving…' : save.isSuccess && !dirty ? 'Saved!' : 'Save'}
                     </button>
                 </div>
-                {save.error || error ? <p role="alert" className="text-[11px] text-state-danger">✕ {((save.error || error) as Error).message}</p> : null}
+                {save.error || error ? <p role="alert" className="text-xs text-text-primary break-words"><StatusWord status="Not working" /> {((save.error || error) as Error).message}</p> : null}
             </div>
         </div>
     );

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { primaryButton, secondaryButton } from './buttonStyles';
+import { blockClass, inputClass, primaryButton, secondaryButton, selectClass } from './buttonStyles';
+import { SettingsSection, StatusWord } from './controls';
 
 type Credentials = Awaited<ReturnType<typeof window.electronAPI.getStoredCredentials>>;
 type Service = Credentials['sttProvider'];
@@ -22,7 +23,6 @@ const keyUrls: Partial<Record<Service, string>> = {
     azure: 'https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeech', ibmwatson: 'https://cloud.ibm.com/catalog/services/speech-to-text',
     gemini: 'https://aistudio.google.com/apikey',
 };
-const field = 'w-full min-w-0 h-11 bg-bg-input border border-border-subtle rounded-lg px-3 text-sm text-text-primary placeholder-text-tertiary';
 
 function setSpeechKey(provider: Exclude<Service, 'google'>, key: string) {
     const api = window.electronAPI;
@@ -97,22 +97,18 @@ const SpeechProvidersSettings = () => {
         setRegion(credentials.data?.azureRegion || 'eastus');
     };
     return <div className="space-y-5 min-w-0">
-    <section className="bg-bg-item-surface rounded-xl border border-border-subtle min-w-0">
-        <div className="p-4 flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-sm font-bold text-text-primary">Speech-to-text providers</h3>
-            <button type="button" disabled={busy} onClick={() => open('add')} className={primaryButton}>Add provider</button>
-        </div>
-        {credentials.isLoading ? <p className="p-4 text-xs text-text-secondary">Loading speech providers…</p>
-            : credentials.isError ? <p role="alert" className="p-4 text-xs text-text-primary">✕ {(credentials.error as Error).message}</p>
-            : !visible.length ? <p className="p-4 text-xs text-text-secondary">No speech providers yet. Add one to set up its key or account.</p>
-            : visible.map(service => <div key={service.id} className="p-4 border-t border-border-subtle flex flex-wrap items-center gap-3 min-w-0">
-                <button type="button" aria-label={`Edit ${service.name}`} disabled={busy} onClick={() => open(service.id)} className="min-w-0 flex-1 basis-full min-[560px]:basis-0 text-left space-y-1">
-                    <span className="block text-sm font-medium text-text-primary break-words [overflow-wrap:anywhere]">{service.name}</span>
+    <SettingsSection title="Speech-to-text providers">
+        {credentials.isLoading ? <p className={`${blockClass} text-xs text-text-secondary`}>Loading speech providers…</p>
+            : credentials.isError ? <p role="alert" className={`${blockClass} text-xs text-text-primary`}><StatusWord status="Not working" /> {(credentials.error as Error).message}</p>
+            : !visible.length ? <p className={`${blockClass} text-xs text-text-secondary`}>No speech providers yet. Add one to set up its key or account.</p>
+            : visible.map(service => <div key={service.id} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5 min-w-0">
+                <button type="button" aria-label={`Edit ${service.name}`} disabled={busy} onClick={() => open(service.id)} className="min-w-0 flex-1 basis-full min-[560px]:basis-0 text-left space-y-0.5">
+                    <span className="block text-[13px] font-medium text-text-primary break-words [overflow-wrap:anywhere]">{service.name}</span>
                     <span className="flex items-center gap-1.5 text-[11px] text-text-secondary">
                         <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full bg-state-success" />
                         {service.id === 'google' ? 'File chosen' : 'Key saved'}
                     </span>
-                    {results[service.id] && <span className="block text-xs text-text-primary break-words [overflow-wrap:anywhere]">{results[service.id]!.success ? '●' : '✕ Test failed:'} {results[service.id]!.message}</span>}
+                    {results[service.id] && <span className="block text-xs text-text-primary break-words [overflow-wrap:anywhere]"><StatusWord status={results[service.id]!.success ? 'Ready' : 'Not working'} /> {results[service.id]!.success ? '' : 'Test failed: '}{results[service.id]!.message}</span>}
                 </button>
                 {service.id === 'google' ? <p className="text-[11px] text-text-secondary">Account removal is not available.</p>
                     : service.id === 'gemini' ? <p className="text-[11px] text-text-secondary">This key is shared with AI providers; remove it there.</p>
@@ -122,16 +118,19 @@ const SpeechProvidersSettings = () => {
                         <button type="button" disabled={busy} onClick={() => setConfirmService(undefined)} className={secondaryButton}>Keep</button>
                     </div> : <button type="button" aria-label={`Remove ${service.name}`} disabled={busy} onClick={() => { remove.reset(); setConfirmService(service.id); }} className={secondaryButton}>Remove</button>}
             </div>)}
-        {remove.isError && <p role="alert" className="p-4 text-xs text-text-primary break-words [overflow-wrap:anywhere]">✕ {(remove.error as Error).message}</p>}
-    </section>
-    {editor && <section className="bg-bg-item-surface rounded-xl p-5 border border-border-subtle space-y-3 min-w-0">
-        <h4 className="text-sm font-bold text-text-primary">{editor === 'add' ? 'Add speech provider' : `Edit ${selected.name}`}</h4>
+        {remove.isError && <p role="alert" className={`${blockClass} text-xs text-text-primary break-words [overflow-wrap:anywhere]`}><StatusWord status="Not working" /> {(remove.error as Error).message}</p>}
+        <div className={blockClass}>
+            <button type="button" disabled={busy} onClick={() => open('add')} className={primaryButton}>Add provider</button>
+        </div>
+    </SettingsSection>
+    {editor && <SettingsSection title={editor === 'add' ? 'Add speech provider' : `Edit ${selected.name}`}>
+        <div className={`${blockClass} min-w-0`}>
         <fieldset disabled={busy} className="space-y-3 min-w-0">
         <label className="block text-xs text-text-secondary space-y-1">Service{editor === 'add'
-            ? <select aria-label="Service" value={service} onChange={e => { setService(e.target.value as Service); setSttKey(''); save.reset(); test.reset(); chooseFile.reset(); }} className={field}>
+            ? <select aria-label="Service" value={service} onChange={e => { setService(e.target.value as Service); setSttKey(''); save.reset(); test.reset(); chooseFile.reset(); }} className={`${selectClass} w-full`}>
                 {speechServices.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            : <input readOnly value={selected.name} className={field} />}
+            : <input readOnly value={selected.name} className={inputClass} />}
         </label>
         {sttProvider === 'google' ? <div className="space-y-2">
             <p className="text-xs text-text-secondary">Service account file</p>
@@ -139,26 +138,32 @@ const SpeechProvidersSettings = () => {
             <button type="button" disabled={busy} onClick={() => chooseFile.mutate()} className={secondaryButton}>{chooseFile.isPending ? 'Choosing file…' : 'Choose file'}</button>
             <p className="text-[11px] text-text-secondary">Choosing a file saves it immediately. Account Test and removal are not available.</p>
         </div> : <div className="space-y-3">
-            <p className="text-xs text-text-secondary">{configured ? '● Key saved' : '○ No key'}</p>
-            <label className="block text-xs text-text-secondary space-y-1">API key<input aria-label="API key" type="password" autoComplete="off" value={sttKey} onChange={e => setSttKey(e.target.value)} className={field} /></label>
-            {sttProvider === 'openai' && <p className="text-[11px] text-text-tertiary">This key is separate from the OpenAI connection key.</p>}
+            <p className="flex items-center gap-1.5 text-xs text-text-secondary">
+                <span aria-hidden="true" className={`inline-block w-2 h-2 rounded-full ${configured ? 'bg-state-success' : 'border border-text-tertiary'}`} />
+                {configured ? 'Key saved' : 'No key'}
+            </p>
+            <label className="block text-xs text-text-secondary space-y-1">API key<input aria-label="API key" type="password" autoComplete="off" value={sttKey} onChange={e => setSttKey(e.target.value)} className={inputClass} /></label>
+            {sttProvider === 'openai' && <p className="text-[11px] text-text-secondary">This key is separate from the OpenAI connection key.</p>}
             {sttProvider === 'ibmwatson' && <p className="text-[11px] text-text-secondary">Region: {credentials.data?.ibmWatsonRegion || 'us-south'}. Region editing is not available.</p>}
-            {sttProvider === 'azure' && <label className="block text-xs text-text-secondary space-y-1">Region<input aria-label="Region" value={region} onChange={e => setRegion(e.target.value)} className={field} /></label>}
+            {sttProvider === 'azure' && <label className="block text-xs text-text-secondary space-y-1">Region<input aria-label="Region" value={region} onChange={e => setRegion(e.target.value)} className={inputClass} /></label>}
         </div>}
         </fieldset>
+        </div>
+        <div className={blockClass}>
         <div className="flex flex-wrap gap-2">
             {sttProvider !== 'google' && <button type="button" disabled={busy} onClick={() => test.mutate()} className={secondaryButton}>{test.isPending ? 'Testing…' : 'Test'}</button>}
             {sttProvider !== 'google' && <button type="button" disabled={busy || (!sttKey.trim() && !(sttProvider === 'azure' && configured)) || (sttProvider === 'azure' && !region.trim())} onClick={() => save.mutate()} className={primaryButton}>{save.isPending ? 'Saving…' : 'Save'}</button>}
             <button type="button" disabled={busy} onClick={() => setEditor(null)} className={secondaryButton}>Cancel</button>
             {keyUrls[sttProvider] && <button type="button" disabled={busy} onClick={() => void window.electronAPI.openExternal(keyUrls[sttProvider]!)} className={secondaryButton}>Get API key</button>}
         </div>
-        {sttProvider !== 'google' && <p className="text-[11px] text-text-tertiary">Checks the key, not the selected model or languages.</p>}
+        {sttProvider !== 'google' && <p className="text-[11px] text-text-secondary">Checks the key, not the selected model or languages.</p>}
         <div aria-live="polite" className="text-xs text-text-primary break-words [overflow-wrap:anywhere]">
-            {testResult && <p>{testResult.success ? '●' : '✕ Test failed:'} {testResult.message}</p>}
+            {testResult && <p><StatusWord status={testResult.success ? 'Ready' : 'Not working'} /> {testResult.success ? '' : 'Test failed: '}{testResult.message}</p>}
         </div>
-        {chooseFile.isError && <p role="alert" className="text-xs text-text-primary break-words [overflow-wrap:anywhere]">✕ {(chooseFile.error as Error).message}</p>}
-        {save.isError && <p role="alert" className="text-xs text-text-primary break-words [overflow-wrap:anywhere]">✕ {(save.error as Error).message}</p>}
-    </section>}
+        {chooseFile.isError && <p role="alert" className="text-xs text-text-primary break-words [overflow-wrap:anywhere]"><StatusWord status="Not working" /> {(chooseFile.error as Error).message}</p>}
+        {save.isError && <p role="alert" className="text-xs text-text-primary break-words [overflow-wrap:anywhere]"><StatusWord status="Not working" /> {(save.error as Error).message}</p>}
+        </div>
+    </SettingsSection>}
     </div>;
 };
 export default SpeechProvidersSettings;

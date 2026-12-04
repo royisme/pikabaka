@@ -84,6 +84,12 @@ export function settingsModuleHost(file: string, electronAPI: object, seed: Arra
             if (button.props.disabled) throw new Error(`Disabled button: ${label}`);
             (button.props.onClick as () => void)();
         },
+        // A Switch is a component, not a button: flip it through its own props, as the click would.
+        toggle: (label: string) => {
+            const found = elements(draw()).find(c => c.props.label === label && 'checked' in c.props);
+            if (!found) throw new Error(`Missing switch: ${label}`);
+            (found.props.onChange as (next: boolean) => void)(!found.props.checked);
+        },
         change: (type: string, label: string, value: string) => {
             (control(type, label).props.onChange as (event: { target: { value: string } }) => void)({ target: { value } });
         },

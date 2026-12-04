@@ -53,6 +53,8 @@ const ModelUsesSettings: React.FC<{ job: Job }> = ({ job }) => {
         ? jobs.filter(other => other !== job && effective(other)?.connectionId === own.connectionId && effective(other)?.model === own.model)
         : [];
     const [draft, setDraft] = useState<ModelUse | null>(null);
+    // The newest choice sent for saving: it is what the next commit is compared with while its reply is still on the way.
+    const [lastCommitted, setLastCommitted] = useState<ModelUse | null>(null);
     const value = draft ?? saved ?? { connectionId: '', model: '', supportsImages: false };
 
     const save = useMutation({ mutationFn: async (use: ModelUse) => {
@@ -65,7 +67,8 @@ const ModelUsesSettings: React.FC<{ job: Job }> = ({ job }) => {
                 await queryClient.invalidateQueries({ queryKey: [`${job}-model`] });
                 // Keep what was typed meanwhile; drop the draft only when it is what was saved.
                 setDraft(current => current && same(current, use) ? null : current);
-            } });
+            },
+            onSettled: (_result, _error, use) => setLastCommitted(current => current && same(current, use) ? null : current) });
 
     // Tests run the model as shown (saved or not) through the job's own path; nothing is stored.
     const test = useMutation<{ success: boolean; reply?: string; firstTokenMs?: number; totalMs?: number; error?: string; toolCalls?: boolean | null }, Error>({ mutationFn: () =>
@@ -77,7 +80,11 @@ const ModelUsesSettings: React.FC<{ job: Job }> = ({ job }) => {
     const edit = (next: ModelUse) => { save.reset(); test.reset(); setDraft(next); };
     const commit = (next: ModelUse) => {
         const use = { ...next, model: next.model.trim() };
-        if (complete(use) && !(saved && same(use, saved))) save.mutate(use);
+        const known = lastCommitted ?? saved;
+        if (complete(use) && !(known && same(use, known))) {
+            setLastCommitted(use);
+            save.mutate(use);
+        }
     };
     const toolsFailed = job === 'agent' && tested?.success && tested.toolCalls === false;
 
@@ -97,6 +104,14 @@ const ModelUsesSettings: React.FC<{ job: Job }> = ({ job }) => {
                 model={value.model}
                 emptyLabel={job === 'chat' ? 'Choose a connection' : job === 'card' ? 'Same as agent' : 'Same as quick answers'}
                 onChange={(next) => {
+                    // Back to the connection in force: its saved model returns and nothing is half chosen.
+                    if (saved && next.connectionId !== value.connectionId && next.connectionId === saved.connectionId) {
+                        save.reset();
+                        test.reset();
+                        setDraft(null);
+                        commit(saved);
+                        return;
+                    }
                     edit({ ...value, ...next });
                     // Only the list commits here; typing in the model field does not.
                     if (next.connectionId !== value.connectionId) commit({ ...value, ...next });

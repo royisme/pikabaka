@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { primaryButton, secondaryButton } from './buttonStyles';
+import { inputClass, secondaryButton } from './buttonStyles';
 
 const PRESETS = [
     'Direct and first-principles, short blunt sentences, like Elon Musk',
@@ -50,12 +50,12 @@ const AnswerStyleSettings: React.FC = () => {
                         maxLength={200}
                         onChange={(e) => { save.reset(); setDraft(e.target.value); }}
                         placeholder="Plain, direct and conversational"
-                        className="min-w-0 flex-1 basis-48 h-11 bg-bg-input border border-border-subtle rounded-lg px-3 text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:border-accent-primary transition-colors"
+                        className={`${inputClass} min-w-0 flex-1 basis-48`}
                     />
                     <button
                         onClick={() => save.mutate(value)}
                         disabled={save.isPending || draft === null}
-                        className={`${primaryButton} shrink-0 h-11`}
+                        className={`${secondaryButton} shrink-0`}
                     >
                         {save.isPending ? 'Saving…' : save.isSuccess && draft === null ? 'Saved!' : 'Save'}
                     </button>
@@ -65,7 +65,7 @@ const AnswerStyleSettings: React.FC = () => {
                         <button
                             key={preset}
                             onClick={() => { save.reset(); setDraft(preset); }}
-                            className="px-2 py-1 rounded-full bg-bg-component border border-border-subtle text-[11px] text-text-secondary hover:text-text-primary transition-colors"
+                            className="px-2 py-1 rounded-full bg-bg-component border border-outline-variant text-[11px] text-text-secondary hover:text-text-primary transition-colors"
                         >
                             {preset}
                         </button>

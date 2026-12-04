@@ -9,8 +9,13 @@ export const primaryButton = 'min-h-9 rounded-lg bg-primary px-3 py-2 text-xs fo
 export const secondaryButton = 'min-h-9 rounded-lg border border-outline bg-bg-component px-3 py-2 text-xs font-medium text-text-secondary transition-colors hover:bg-bg-input hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50';
 
 // A select and a text field at the buttons' height and size, for a row or a one-line group of controls.
-const control = 'h-9 min-w-0 max-w-full rounded-lg border border-outline bg-bg-component px-2.5 text-xs text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50';
+const field = 'min-w-0 max-w-full rounded-lg border border-outline bg-bg-component px-2.5 text-xs text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50';
 
-export const selectClass = control;
+export const selectClass = `h-9 ${field}`;
 
-export const inputClass = `${control} w-full placeholder-text-tertiary`;
+export const inputClass = `h-9 ${field} w-full placeholder-text-tertiary`;
+
+export const textareaClass = `${field} w-full resize-y py-2 placeholder-text-tertiary`;
+
+// A block of free-form content (a text area, a list, a form) as one child of a SettingsSection, so it sits between the same hairlines as a row.
+export const blockClass = 'min-w-0 space-y-2 px-3.5 py-3';

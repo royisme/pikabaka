@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { LanguageOption } from '../../../electron/config/languages';
-import { Globe, Info, MapPin, Mic, Speaker } from 'lucide-react';
+import { Speaker } from 'lucide-react';
 import { useWindowEvent } from '../../hooks/useWindowEvent';
 import { useLocalStorageValue } from '../../hooks/useLocalStorageValue';
 import { isMac } from '../../utils/platformUtils';
@@ -10,11 +10,35 @@ import { speechServices } from './SpeechProvidersSettings';
 import TranslationSettings from './TranslationSettings';
 import CorrectionSettings from './CorrectionSettings';
 import InterpretingSettings from './InterpretingSettings';
-import { CustomSelect, ProviderSelect } from './AudioSelects';
-import { primaryButton, secondaryButton } from './buttonStyles';
+import { blockClass, primaryButton, secondaryButton, selectClass } from './buttonStyles';
+import { SettingsRow, SettingsSection, StatusWord, Switch } from './controls';
 
 // Providers that don't support multi-language / auto-detect in a single request.
 const STT_PROVIDERS_WITHOUT_AUTO = new Set(['azure', 'ibmwatson']);
+
+// What each speech service is, shown under the choice; the names come from speechServices.
+const SPEECH_SERVICE_NOTES: Record<string, { desc: string; recommended?: boolean }> = {
+    google: { desc: 'gRPC streaming via Service Account', recommended: true },
+    groq: { desc: 'Ultra-fast REST transcription', recommended: true },
+    openai: { desc: 'Streaming transcription with REST fallback' },
+    deepgram: { desc: 'Streaming transcription with a configurable model', recommended: true },
+    elevenlabs: { desc: 'Scribe Realtime API with a configurable model' },
+    azure: { desc: 'Microsoft Cognitive Services STT' },
+    ibmwatson: { desc: 'IBM Watson cloud STT service' },
+    soniox: { desc: '60+ languages, multilingual, domain context', recommended: true },
+    gemini: { desc: 'Streaming transcription with your Gemini API key', recommended: true },
+};
+
+// One native select for a device, language or region. A value that is not among the options (nothing held yet,
+// or a stored value the list lacks) shows as itself, never as the first option.
+const optionSelect = (label: string, value: string, options: Array<{ value: string; label: string }>, onChange: (value: string) => void, placeholder: string) => (
+    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className={`${selectClass} w-64`}>
+        {!options.some((option) => option.value === value) && <option value={value} disabled>{value || placeholder}</option>}
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select>
+);
+
+const deviceOptions = (devices: MediaDeviceInfo[]) => devices.map((device) => ({ value: device.deviceId, label: device.label || `Device ${device.deviceId.slice(0, 5)}...` }));
 
 /**
  * The Audio and Translation panes: their state, effects and handlers run in the Settings window's own
@@ -61,7 +85,7 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
                 if (langs[currentLangKey]) {
                     setSelectedSttGroup(langs[currentLangKey].group);
                 } else {
-                    setSelectedSttGroup('English');
+                    setSelectedSttGroup(currentLangKey === 'auto' ? 'Auto' : 'English');
                 }
 
                 if (window.electronAPI?.getSttLanguage) {
@@ -376,240 +400,163 @@ export function renderAudioSettings(
     } = state;
 
     return (
-        <div className="space-y-6 animated fadeIn">
-            <div className="bg-bg-card rounded-xl border border-border-subtle p-4">
-                <h3 className="text-lg font-bold text-text-primary mb-1">Devices</h3>
-                <div className="space-y-4 mt-4">
-                    <CustomSelect
-                        label="Input Device"
-                        icon={<Mic size={16} />}
-                        value={selectedInput}
-                        options={inputDevices}
-                        onChange={(id) => {
-                            setInputDeviceNotFound(false);
-                            setPreferredInputId(id);
-                        }}
-                        placeholder="Default Microphone"
-                    />
-                    {inputDeviceNotFound && (
-                        <p className="text-xs text-text-primary mt-1 px-1">
-                            ▲ Previously selected device not found. Using default microphone.
-                        </p>
-                    )}
-
-                    <div>
-                        <div className="flex justify-between text-xs text-text-secondary mb-2 px-1">
-                            <span>Input Level</span>
-                        </div>
-                        <div className="h-1.5 bg-bg-input rounded-full overflow-hidden">
-                            <div
-                                className="h-full bg-state-success transition-all duration-100 ease-out"
-                                style={{ width: `${micLevel}%` }}
-                            />
-                        </div>
+        <div className="space-y-5 animated fadeIn pb-10">
+            <SettingsSection title="Devices">
+                <SettingsRow
+                    label="Input Device"
+                    description={inputDeviceNotFound && <span className="text-state-warning-strong">Previously selected device not found. Using default microphone.</span>}
+                >
+                    {optionSelect('Input Device', selectedInput, deviceOptions(inputDevices), (id) => {
+                        setInputDeviceNotFound(false);
+                        setPreferredInputId(id);
+                    }, 'Default Microphone')}
+                </SettingsRow>
+                <SettingsRow label="Input Level">
+                    <div className="h-1.5 w-64 overflow-hidden rounded-full bg-bg-input">
+                        <div
+                            className="h-full bg-state-success transition-all duration-100 ease-out"
+                            style={{ width: `${micLevel}%` }}
+                        />
                     </div>
+                </SettingsRow>
+                <SettingsRow
+                    label="System audio source (output device)"
+                    description="Chooses which output device's system audio is captured, starting with the next meeting."
+                >
+                    {optionSelect('System audio source (output device)', selectedOutput, deviceOptions(outputDevices), setPreferredOutputId, 'Default Speakers')}
+                    <button
+                        onClick={async () => {
+                            try {
+                                const ctx = new AudioContext();
 
-                    <div className="h-px bg-border-subtle my-2" />
-
-                    <CustomSelect
-                        label="System audio source (output device)"
-                        icon={<Speaker size={16} />}
-                        value={selectedOutput}
-                        options={outputDevices}
-                        onChange={(id) => {
-                            setPreferredOutputId(id);
-                        }}
-                        placeholder="Default Speakers"
-                    />
-                    <p className="text-xs text-text-tertiary">Chooses which output device's system audio is captured, starting with the next meeting.</p>
-
-                    <div className="flex justify-end">
-                        <button
-                            onClick={async () => {
-                                try {
-                                    const ctx = new AudioContext();
-
-                                    if (ctx.state === 'suspended') {
-                                        await ctx.resume();
-                                    }
-
-                                    const oscillator = ctx.createOscillator();
-                                    const gainNode = ctx.createGain();
-
-                                    oscillator.connect(gainNode);
-                                    gainNode.connect(ctx.destination);
-
-                                    oscillator.type = 'sine';
-                                    oscillator.frequency.setValueAtTime(523.25, ctx.currentTime);
-                                    gainNode.gain.setValueAtTime(0.5, ctx.currentTime);
-                                    gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1.0);
-
-                                    if (selectedOutput) {
-                                        try {
-                                            await ctx.setSinkId(selectedOutput);
-                                        } catch (e) {
-                                            console.warn("Error setting sink for AudioContext", e);
-                                        }
-                                    }
-
-                                    oscillator.start();
-                                    oscillator.stop(ctx.currentTime + 1.0);
-                                } catch (e) {
-                                    console.error("Error playing test sound", e);
+                                if (ctx.state === 'suspended') {
+                                    await ctx.resume();
                                 }
-                            }}
-                            className={`${secondaryButton} flex items-center gap-2`}
+
+                                const oscillator = ctx.createOscillator();
+                                const gainNode = ctx.createGain();
+
+                                oscillator.connect(gainNode);
+                                gainNode.connect(ctx.destination);
+
+                                oscillator.type = 'sine';
+                                oscillator.frequency.setValueAtTime(523.25, ctx.currentTime);
+                                gainNode.gain.setValueAtTime(0.5, ctx.currentTime);
+                                gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1.0);
+
+                                if (selectedOutput) {
+                                    try {
+                                        await ctx.setSinkId(selectedOutput);
+                                    } catch (e) {
+                                        console.warn("Error setting sink for AudioContext", e);
+                                    }
+                                }
+
+                                oscillator.start();
+                                oscillator.stop(ctx.currentTime + 1.0);
+                            } catch (e) {
+                                console.error("Error playing test sound", e);
+                            }
+                        }}
+                        className={`${secondaryButton} flex items-center gap-2`}
+                    >
+                        <Speaker size={12} /> Test Sound
+                    </button>
+                </SettingsRow>
+                {isMac && (
+                    <SettingsRow label="SCK Backend" description="Use ScreenCaptureKit instead of CoreAudio to capture system audio at the next meeting.">
+                        <Switch label="Use ScreenCaptureKit backend" checked={useExperimentalSck} onChange={(next) => setStoredSck(next ? 'true' : 'false')} />
+                    </SettingsRow>
+                )}
+            </SettingsSection>
+
+            <SettingsSection title="Speech recognition">
+                <SettingsRow label="Speech Provider" description={speechServiceConfigured ? SPEECH_SERVICE_NOTES[sttProvider]?.desc : undefined}>
+                    {configuredSpeechServices.length > 0 && (
+                        <select
+                            aria-label="Speech Provider"
+                            value={sttProvider}
+                            onChange={(event) => handleSttProviderChange(event.target.value as typeof sttProvider)}
+                            className={`${selectClass} w-64`}
                         >
-                            <Speaker size={12} /> Test Sound
-                        </button>
-                    </div>
-
-                    {isMac && (
-                        <div className="rounded-xl border border-border-subtle p-4 flex items-center justify-between gap-3">
-                            <div>
-                                <h4 className="text-sm font-bold text-text-primary mb-1">SCK Backend</h4>
-                                <p className="text-xs text-text-secondary">Use ScreenCaptureKit instead of CoreAudio to capture system audio at the next meeting.</p>
-                            </div>
-                            <button
-                                type="button"
-                                aria-label="Use ScreenCaptureKit backend"
-                                aria-pressed={useExperimentalSck}
-                                onClick={() => {
-                                    setStoredSck(useExperimentalSck ? 'false' : 'true');
-                                }}
-                                className="text-xs bg-bg-input hover:bg-bg-elevated border border-border-subtle text-text-primary px-3 py-1.5 rounded-md shrink-0"
-                            >
-                                {useExperimentalSck ? '● On' : '○ Off'}
-                            </button>
-                        </div>
+                            {!speechServiceConfigured && <option value={sttProvider} disabled>{selectedSpeechService?.name} (not configured)</option>}
+                            {configuredSpeechServices.map((service) => (
+                                <option key={service.id} value={service.id}>{service.name}{SPEECH_SERVICE_NOTES[service.id]?.recommended ? ' · Recommended' : ''}</option>
+                            ))}
+                        </select>
                     )}
-                </div>
-            </div>
-
-            <div className="bg-bg-card rounded-xl border border-border-subtle p-4">
-                <h3 className="text-lg font-bold text-text-primary mb-1">Speech recognition</h3>
-                <p className="text-xs text-text-secondary mb-5">Choose the engine that transcribes audio to text.</p>
-
-                <div className="space-y-4">
-                    <div className="bg-bg-card rounded-xl border border-border-subtle p-4 space-y-3">
-                        <label className="text-xs font-medium text-text-secondary block">Speech Provider</label>
-                        <div className="relative">
-                            {configuredSpeechServices.length > 0 && <ProviderSelect
-                                value={sttProvider}
-                                onChange={(val) => handleSttProviderChange(val as typeof sttProvider)}
-                                options={[
-                                    { id: 'google', label: 'Google Cloud', badge: speechCredentials?.googleServiceAccountPath ? 'Saved' : null, recommended: true, desc: 'gRPC streaming via Service Account', icon: <Mic size={14} /> },
-                                    { id: 'groq', label: 'Groq Whisper', badge: speechCredentials?.hasSttGroqKey ? 'Saved' : null, recommended: true, desc: 'Ultra-fast REST transcription', icon: <Mic size={14} /> },
-                                    { id: 'openai', label: 'OpenAI', badge: speechCredentials?.hasSttOpenaiKey ? 'Saved' : null, desc: 'Streaming transcription with REST fallback', icon: <Mic size={14} /> },
-                                    { id: 'deepgram', label: 'Deepgram', badge: speechCredentials?.hasDeepgramKey ? 'Saved' : null, recommended: true, desc: 'Streaming transcription with a configurable model', icon: <Mic size={14} /> },
-                                    { id: 'elevenlabs', label: 'ElevenLabs Scribe', badge: speechCredentials?.hasElevenLabsKey ? 'Saved' : null, desc: 'Scribe Realtime API with a configurable model', icon: <Mic size={14} /> },
-                                    { id: 'azure', label: 'Azure Speech', badge: speechCredentials?.hasAzureKey ? 'Saved' : null, desc: 'Microsoft Cognitive Services STT', icon: <Mic size={14} /> },
-                                    { id: 'ibmwatson', label: 'IBM Watson', badge: speechCredentials?.hasIbmWatsonKey ? 'Saved' : null, desc: 'IBM Watson cloud STT service', icon: <Mic size={14} /> },
-                                    { id: 'soniox', label: 'Soniox', badge: speechCredentials?.hasSonioxKey ? 'Saved' : null, recommended: true, desc: '60+ languages, multilingual, domain context', icon: <Mic size={14} /> },
-                                    { id: 'gemini', label: 'Gemini Live', badge: speechCredentials?.hasGeminiKey ? 'Saved' : null, recommended: true, desc: 'Streaming transcription with your Gemini API key', icon: <Mic size={14} /> },
-                                ].filter(option => configuredSpeechServices.some(service => service.id === option.id))}
-                            />}
-                            {!!speechCredentialsError ? <p role="alert" className="text-xs text-text-primary break-words">✕ {(speechCredentialsError as Error).message}</p>
-                                : !speechCredentials ? <p className="text-xs text-text-secondary">Loading speech providers…</p>
-                                : <>
-                                    {!speechServiceConfigured && <p className="text-xs text-text-primary">✕ {selectedSpeechService?.name}: not configured</p>}
-                                    {!configuredSpeechServices.length && <p className="text-xs text-text-secondary">No speech services configured.</p>}
-                                </>}
-                        </div>
+                </SettingsRow>
+                {(!!speechCredentialsError || !speechCredentials || !speechServiceConfigured || !configuredSpeechServices.length) && (
+                    <div className={`${blockClass} text-xs text-text-secondary`}>
+                        {!!speechCredentialsError ? <p role="alert" className="break-words text-text-primary"><StatusWord status="Not working" /> {(speechCredentialsError as Error).message}</p>
+                            : !speechCredentials ? <p>Loading speech providers…</p>
+                            : <>
+                                {!speechServiceConfigured && <p className="text-text-primary"><StatusWord status="Not set up" /> {selectedSpeechService?.name}: not configured</p>}
+                                {!configuredSpeechServices.length && <p>No speech services configured.</p>}
+                            </>}
                     </div>
+                )}
 
-                    {/* Model (services that let you choose one) */}
-                    {speechServiceConfigured && sttProvider in STT_MODEL_DEFAULTS && (
-                        <div className="bg-bg-card rounded-xl border border-border-subtle p-4 space-y-2">
-                            <label className="text-xs font-medium text-text-secondary block">Model</label>
-                            <SttModelPicker
-                                provider={sttProvider}
-                                model={sttModelDraft[sttProvider] ?? ''}
-                                apiKey=""
-                                onChange={(model) => { setSttModelDraft({ ...sttModelDraft, [sttProvider]: model }); setSpeechResult(null); }}
-                            />
-                            <p className="text-[11px] text-text-tertiary">Leave empty for the default. The saved speech key is used to fetch the list.</p>
-                        </div>
-                    )}
+                {/* Model (services that let you choose one) */}
+                {speechServiceConfigured && sttProvider in STT_MODEL_DEFAULTS && (
+                    <div className={blockClass}>
+                        <p className="text-[13px] font-medium text-text-primary">Model</p>
+                        <SttModelPicker
+                            provider={sttProvider}
+                            model={sttModelDraft[sttProvider] ?? ''}
+                            apiKey=""
+                            onChange={(model) => { setSttModelDraft({ ...sttModelDraft, [sttProvider]: model }); setSpeechResult(null); }}
+                        />
+                        <p className="text-[11px] text-text-secondary">Leave empty for the default. The saved speech key is used to fetch the list.</p>
+                    </div>
+                )}
 
+                <div className={blockClass}>
                     <p className="text-xs text-text-secondary">
                         Keys and accounts are in <button type="button" onClick={onOpenProviders} className="text-primary hover:underline">Connections</button>.
                     </p>
-
-                    {/* Recognition Language Family */}
-                    <CustomSelect
-                        label="Their language"
-                        icon={<Globe size={14} />}
-                        value={selectedSttGroup}
-                        options={(STT_PROVIDERS_WITHOUT_AUTO.has(sttProvider)
-                            ? baseLanguageGroups
-                            : ['Auto', ...baseLanguageGroups]
-                        ).map(g => ({
-                            deviceId: g,
-                            label: g === 'Auto' ? 'Auto (multi-language)' : g,
-                            kind: 'audioinput' as MediaDeviceKind,
-                            groupId: '',
-                            toJSON: () => ({})
-                        }))}
-                        onChange={handleGroupChange}
-                        placeholder="Select Language"
-                    />
-
-                    {/* Variant/Accent Selector (Conditional) */}
-                    {currentGroupVariants.length > 1 && (
-                        <div className="mt-3 animated fadeIn">
-                            <CustomSelect
-                                label="Accent / Region"
-                                icon={<MapPin size={14} />}
-                                value={recognitionLanguage}
-                                options={currentGroupVariants}
-                                onChange={handleLanguageChange}
-                                placeholder="Select Region"
-                            />
-                        </div>
-                    )}
-
-                    <div className="flex gap-2 items-center mt-2 px-1">
-                        <Info size={14} className="text-text-secondary shrink-0" />
-                        <p className="text-xs text-text-secondary">
-                            {selectedSttGroup === 'Auto'
-                                ? 'Auto: detect language per segment for multilingual meetings. Not available on Azure / IBM Watson.'
-                                : 'Select the primary language being spoken in the meeting. Choose Auto for multilingual meetings.'}
-                        </p>
-                    </div>
-
-                    <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-text-secondary block">You speak</label>
-                        <select
-                            value={userRecognitionLanguage || 'english-us'}
-                            onChange={(e) => { void handleUserLanguageChange(e.target.value); }}
-                            className="w-full h-11 bg-bg-input border border-border-subtle rounded-lg px-3 text-sm text-text-primary focus:outline-none focus:border-accent-primary transition-colors"
-                        >
-                            {translationLanguageOptions.map((o) => (
-                                <option key={o.value} value={o.value}>
-                                    {o.label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-3">
-                            <button
-                                onClick={handleSaveSpeechSettings}
-                                disabled={speechSaving || !speechServiceConfigured}
-                                className={primaryButton}
-                            >
-                                {speechSaving ? '● Saving...' : 'Save speech settings'}
-                            </button>
-                            <span className="text-[11px] text-text-tertiary">The service, model and languages above apply when you press Save. A key has its own Save.</span>
-                        </div>
-                        {speechResult && (
-                            <p className="text-[11px] text-text-primary">{speechResult.ok ? '✓' : '✕'} {speechResult.text}</p>
-                        )}
-                    </div>
                 </div>
-            </div>
+
+                {/* Recognition Language Family */}
+                <SettingsRow
+                    label="Their language"
+                    description={selectedSttGroup === 'Auto'
+                        ? 'Auto: detect language per segment for multilingual meetings. Not available on Azure / IBM Watson.'
+                        : 'Select the primary language being spoken in the meeting. Choose Auto for multilingual meetings.'}
+                >
+                    {optionSelect('Their language', selectedSttGroup, (STT_PROVIDERS_WITHOUT_AUTO.has(sttProvider)
+                        ? baseLanguageGroups
+                        : ['Auto', ...baseLanguageGroups]
+                    ).map((group) => ({ value: group, label: group === 'Auto' ? 'Auto (multi-language)' : group })), handleGroupChange, 'Select Language')}
+                </SettingsRow>
+
+                {/* Variant/Accent Selector (Conditional) */}
+                {currentGroupVariants.length > 1 && (
+                    <SettingsRow label="Accent / Region">
+                        {optionSelect('Accent / Region', recognitionLanguage, deviceOptions(currentGroupVariants), handleLanguageChange, 'Select Region')}
+                    </SettingsRow>
+                )}
+
+                <SettingsRow label="You speak">
+                    {optionSelect('You speak', userRecognitionLanguage || 'english-us', translationLanguageOptions, (key) => { void handleUserLanguageChange(key); }, 'Select Language')}
+                </SettingsRow>
+
+                <div className={blockClass}>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            onClick={handleSaveSpeechSettings}
+                            disabled={speechSaving || !speechServiceConfigured}
+                            className={primaryButton}
+                        >
+                            {speechSaving ? '● Saving...' : 'Save speech settings'}
+                        </button>
+                        <span className="text-[11px] text-text-secondary">The service, model and languages above apply when you press Save. A key has its own Save.</span>
+                    </div>
+                    {speechResult && (
+                        <p className="text-xs text-text-primary break-words"><StatusWord status={speechResult.ok ? 'Ready' : 'Not working'} /> {speechResult.text}</p>
+                    )}
+                </div>
+            </SettingsSection>
 
             <CorrectionSettings />
 
@@ -621,7 +568,7 @@ export function renderAudioSettings(
 
 export function renderTranslationSettings({ translationLanguageOptions }: ReturnType<typeof useAudioSettings>) {
     return (
-        <div className="space-y-6 animated fadeIn">
+        <div className="space-y-5 animated fadeIn pb-10">
             <TranslationSettings languages={translationLanguageOptions} />
         </div>
     );

@@ -150,6 +150,37 @@ t.test('a new connection waits for a model before it saves, and says so', async 
     t.notMatch(host.html(), 'Not saved yet');
 });
 
+t.test('choosing the saved connection again drops the pending one and shows the saved model', async t => {
+    const { host, calls, picker } = savingHost();
+    t.teardown(host.unmount);
+    picker().onChange({ connectionId: 'invented-other', model: '' });
+    t.match(host.html(), 'Not saved yet');
+    // The picker clears the model when the connection changes, so this is what choosing the original one sends.
+    picker().onChange({ connectionId: chosen.connectionId, model: '' });
+    await host.settle();
+    t.notMatch(host.html(), 'Not saved yet');
+    t.equal(picker().model, chosen.model, 'the saved model shows');
+    t.same(calls, [], 'nothing was saved: the saved choice is unchanged');
+});
+
+t.test('committing B and then A before B returns still saves A', async t => {
+    const calls: unknown[] = [];
+    const replies: Array<() => void> = [];
+    const set = (use: unknown) => { calls.push(use); return new Promise<{ success: boolean }>(resolve => replies.push(() => resolve({ success: true }))); };
+    const host = modelUsesHost('summary', { summary: chosen }, { summaryModelSet: set });
+    t.teardown(host.unmount);
+    const picker = () => host.component('ConnectionModelPicker').props as { onModelSelect: (next: { connectionId: string; model: string }) => void };
+    picker().onModelSelect({ connectionId: chosen.connectionId, model: 'invented-b' });
+    picker().onModelSelect(chosen);
+    await host.settle();
+    t.same(calls, [{ connectionId: chosen.connectionId, model: 'invented-b' }, chosen], 'the second commit is not skipped as "unchanged"');
+    replies.forEach(reply => reply());
+    await host.settle();
+    picker().onModelSelect(chosen);
+    await host.settle();
+    t.equal(calls.length, 2, 'once both replies are in, the saved value is the reference again');
+});
+
 t.test('a refused save keeps what was typed and shows the real error', async t => {
     const { host, calls, picker } = savingHost('summary', chosen, { success: false, error: 'Invented save refusal' });
     t.teardown(host.unmount);

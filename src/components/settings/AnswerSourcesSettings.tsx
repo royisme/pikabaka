@@ -1,6 +1,7 @@
 import React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { secondaryButton } from './buttonStyles';
+import { blockClass } from './buttonStyles';
+import { SettingsRow, SettingsSection, StatusWord, Switch } from './controls';
 
 type AnswerSources = { meetings: boolean; materials: boolean };
 
@@ -23,38 +24,29 @@ const AnswerSourcesSettings: React.FC = () => {
     const queryError = sources.error instanceof Error ? sources.error.message : sources.error ? String(sources.error) : '';
     const saveError = save.error instanceof Error ? save.error.message : save.error ? String(save.error) : '';
     // Nothing is assumed before the reply: an unreported state is neither On nor Off.
-    const stateText = sources.isLoading ? '○ Loading…' : '○ Unknown';
+    const stateText = sources.isLoading ? 'Loading…' : 'Unknown';
     return (
-        <div className="bg-bg-item-surface rounded-xl border border-border-subtle p-5 space-y-3">
-            <h4 className="text-sm font-semibold text-text-primary">Use when answering</h4>
+        <SettingsSection title="Use when answering">
             {ROWS.map(({ key, label, sentence }) => {
                 const on = sources.data?.[key] === true;
                 return (
-                    <div key={key} className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-xs font-medium text-text-primary">{label}</p>
-                            <p className="text-xs text-text-secondary">{sentence}</p>
-                        </div>
-                        <button
-                            type="button"
-                            role="switch"
-                            aria-label={`Use ${label} when answering`}
-                            aria-checked={on}
+                    <SettingsRow key={key} label={label} description={sentence}>
+                        {sources.data === undefined && <span className="text-xs text-text-secondary">{stateText}</span>}
+                        <Switch
+                            label={`Use ${label} when answering`}
+                            checked={on}
                             disabled={sources.data === undefined || save.isPending}
-                            onClick={() => {
+                            onChange={(value) => {
                                 save.reset();
-                                save.mutate({ key, value: !on });
+                                save.mutate({ key, value });
                             }}
-                            className={secondaryButton}
-                        >
-                            {sources.data === undefined ? stateText : on ? '● On' : '○ Off'}
-                        </button>
-                    </div>
+                        />
+                    </SettingsRow>
                 );
             })}
-            {queryError ? <p role="alert" className="text-xs text-text-primary">✕ {queryError}</p> : null}
-            {saveError ? <p role="alert" className="text-xs text-text-primary">✕ {saveError}</p> : null}
-        </div>
+            {queryError ? <p role="alert" className={`${blockClass} text-xs text-text-primary`}><StatusWord status="Not working" /> {queryError}</p> : null}
+            {saveError ? <p role="alert" className={`${blockClass} text-xs text-text-primary`}><StatusWord status="Not working" /> {saveError}</p> : null}
+        </SettingsSection>
     );
 };
 

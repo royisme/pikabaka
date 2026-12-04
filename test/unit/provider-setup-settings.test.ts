@@ -74,8 +74,7 @@ t.test('Settings shows the panes in toolbar order and each section string select
 t.test('General ends with the version and update row; Translation is its own pane', t => {
     t.match(renderSettings('general'), 'Check for Updates');
     t.match(renderSettings('general'), 'Automatically check for updates');
-    t.match(renderSettings('general'), 'Support this project');
-    t.match(renderSettings('general'), 'Buy Me a Coffee');
+    t.match(renderSettings('general'), 'Support Pika');
     t.notMatch(renderSettings('audio'), '>Translation</h3>');
     t.match(renderSettings('translation'), '>Translation</h3>');
     t.end();
@@ -83,10 +82,10 @@ t.test('General ends with the version and update row; Translation is its own pan
 
 t.test('Connections shows storage notices with words and marks, only for plaintext or locked', t => {
     const plaintext = renderSettings('providers', [], { storage: { mode: 'plaintext', reason: 'No keychain on this invented system.' } });
-    t.match(plaintext, '▲ Keys are stored in a plain local file.');
+    t.match(plaintext, 'Keys are stored in a plain local file.');
     t.match(plaintext, 'No keychain on this invented system.');
     const locked = renderSettings('providers', [], { storage: { mode: 'locked', reason: 'Invented secure storage is locked.' } });
-    t.match(locked, '✕ Stored credentials are locked.');
+    t.match(locked, 'Not working</span> Stored credentials are locked.');
     t.match(locked, 'Invented secure storage is locked.');
     const encrypted = renderSettings('providers', [], { storage: { mode: 'encrypted' } });
     t.notMatch(encrypted, 'Keys are stored in a plain local file');
@@ -136,7 +135,7 @@ t.test('floating picker repair section opens the named hidden built-in editor', 
         id: 'openai', name: 'OpenAI', type: 'openai', baseUrl: 'https://api.openai.com/v1',
         builtin: true, customBaseUrl: false, hasApiKey: false,
     }]);
-    t.match(html, '>Edit OpenAI</h4>');
+    t.match(html, '>Edit OpenAI</h3>');
     t.match(html, 'No providers yet. Add one to use a model.');
     t.same(toolbarButtons(html).filter(button => button.attributes.includes('bg-bg-item-active text-text-primary')).map(button => button.label), ['Connections']);
     t.end();
@@ -188,12 +187,12 @@ t.test('Audio offers every configured service, uses saved keys for model Fetch, 
     type Element = React.ReactElement<Record<string, unknown> & { children?: React.ReactNode }>;
     const elements = (tree: React.ReactNode): Element[] => React.isValidElement<Element['props']>(tree)
         ? [tree, ...React.Children.toArray(tree.props.children).flatMap(elements)] : [];
-    const speech = () => elements(draw()).find(element => element.type === 'div' && React.Children.toArray(element.props.children).some(child => React.isValidElement<{ children: string }>(child) && child.type === 'h3' && child.props.children === 'Speech recognition'))!;
-    const picker = elements(speech()).find(element => Array.isArray(element.props.options) && element.props.value === 'google')!;
-    const options = picker.props.options as Array<{ id: string }>;
-    t.same(options.map(option => option.id), ['google', 'groq', 'openai', 'deepgram', 'elevenlabs', 'azure', 'ibmwatson', 'soniox']);
-    for (const { id } of options) {
-        (picker.props.onChange as (id: string) => void)(id);
+    const speech = () => elements(draw()).find(element => element.props.title === 'Speech recognition')!;
+    const picker = elements(speech()).find(element => element.type === 'select' && element.props['aria-label'] === 'Speech Provider' && element.props.value === 'google')!;
+    const options = elements(picker).filter(element => element.type === 'option').map(element => element.props.value as string);
+    t.same(options, ['google', 'groq', 'openai', 'deepgram', 'elevenlabs', 'azure', 'ibmwatson', 'soniox']);
+    for (const id of options) {
+        (picker.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: id } });
         const section = speech();
         const html = renderToStaticMarkup(section);
         t.notMatch(html, 'type="password"', `${id}: no key field`);

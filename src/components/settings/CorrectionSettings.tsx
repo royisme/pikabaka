@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import ConnectionModelPicker from './ConnectionModelPicker';
-import { primaryButton } from './buttonStyles';
+import { blockClass, primaryButton } from './buttonStyles';
+import { SettingsRow, SettingsSection, Switch } from './controls';
 
 type CorrectionValues = { enabled: boolean; provider: string; model: string };
-
-const fieldLabel = 'text-xs font-medium text-text-secondary block';
 
 /**
  * A model fixes clearly misheard words in a line once it is final, from the lines before it. What is
@@ -38,45 +37,29 @@ const CorrectionSettings = () => {
     };
 
     return (
-        <div className="min-w-0 bg-bg-card rounded-xl border border-border-subtle p-4">
-            <h3 className="text-lg font-bold text-text-primary mb-1">Fix misheard words</h3>
-            <p className="text-xs text-text-secondary mb-5">After a line is final, a model fixes words the recognizer clearly misheard, using the earlier lines as context. The original stays available on hover. A failure keeps the line as heard.</p>
-
-            <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                        <label className={fieldLabel}>Fix misheard words</label>
-                        <p className="text-[11px] text-text-tertiary mt-1">Off by default. Choose a connection and model below.</p>
-                    </div>
-                    <button
-                        type="button"
-                        aria-label="Fix misheard words"
-                        aria-pressed={value.enabled}
-                        onClick={() => change({ enabled: !value.enabled })}
-                        className="text-xs bg-bg-input hover:bg-bg-elevated border border-border-subtle text-text-primary px-3 py-1.5 rounded-md shrink-0"
-                    >
-                        {value.enabled ? '● On' : '○ Off'}
-                    </button>
-                </div>
-
-                <div className="space-y-1.5">
-                    <label className={fieldLabel}>Correction model</label>
-                    <ConnectionModelPicker
-                        id="correction"
-                        connectionId={value.provider}
-                        model={value.model}
-                        onChange={(next) => change({ provider: next.connectionId, model: next.model })}
-                    />
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <button onClick={() => void save()} className={primaryButton}>
-                        {savedShown ? '✓ Saved' : 'Save Correction Settings'}
-                    </button>
-                </div>
+        <SettingsSection title="Fix misheard words">
+            <SettingsRow
+                label="Fix misheard words"
+                description="After a line is final, a model fixes words the recognizer clearly misheard, using the earlier lines as context. The original stays available on hover. A failure keeps the line as heard. Off by default: choose a connection and model below."
+            >
+                <Switch label="Fix misheard words" checked={value.enabled} onChange={(enabled) => change({ enabled })} />
+            </SettingsRow>
+            <div className={blockClass}>
+                <p className="text-[13px] font-medium text-text-primary">Correction model</p>
+                <ConnectionModelPicker
+                    id="correction"
+                    connectionId={value.provider}
+                    model={value.model}
+                    onChange={(next) => change({ provider: next.connectionId, model: next.model })}
+                />
+            </div>
+            <div className={blockClass}>
+                <button onClick={() => void save()} className={primaryButton}>
+                    {savedShown ? '✓ Saved' : 'Save Correction Settings'}
+                </button>
                 {saveError ? <p role="alert" className="text-[11px] text-state-danger break-words [overflow-wrap:anywhere]">{saveError}</p> : null}
             </div>
-        </div>
+        </SettingsSection>
     );
 };
 

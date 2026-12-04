@@ -70,16 +70,16 @@ t.test('Decision service Test uses the existing gate call with draft endpoint fi
     host.change('input', 'API key', 'invented-test-key');
     host.click('Test'); await host.settle();
     t.ok(isDeepStrictEqual(calls, [{ baseUrl: 'http://localhost:4321/v1', apiKey: 'invented-test-key' }]), 'exact draft fields, without overwriting or supplying a model');
-    t.match(host.html(), '✕ Test failed: Invented endpoint refused Test (403)');
+    t.match(host.html(), 'Test failed: Invented endpoint refused Test (403)');
     t.match(host.html(), 'role="alert"');
     t.ok(host.control('input', 'API key').props.value === 'invented-test-key', 'failed Test retains the draft');
     host.change('input', 'API key', '');
     reject = true; host.click('Test'); await host.settle();
     t.ok(isDeepStrictEqual(calls[1], { baseUrl: 'http://localhost:4321/v1' }), 'blank draft leaves the existing saved-key fallback intact');
-    t.match(host.html(), '✕ Test failed: Invented Test IPC rejection');
+    t.match(host.html(), 'Test failed: Invented Test IPC rejection');
     reject = false; result = { success: true, latencyMs: 17 };
     host.click('Test'); await host.settle();
-    t.match(host.html(), '● Test passed in 17 ms');
+    t.match(host.html(), 'Test passed in 17 ms');
     t.notMatch(host.html(), 'Test failed:');
 });
 
@@ -100,7 +100,7 @@ t.test('Remove key requires confirmation, calls the existing empty-key removal o
     t.notMatch(host.html(), 'Remove decision service key?');
     host.click('Remove key'); host.click('Remove'); await host.settle();
     t.ok(isDeepStrictEqual(writes, [{ apiKey: '' }]), 'one removal, with only the existing apiKey empty-string field');
-    t.match(host.html(), '○ No key');
+    t.match(host.html(), 'No key');
     t.notMatch(host.html(), '>Remove key</button>');
     t.notMatch(host.html(), 'Remove decision service key?');
     t.equal(host.control('input', 'API key').props.value, '', 'a removed key is not silently replaced by an old draft');

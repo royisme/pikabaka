@@ -9,7 +9,7 @@ t.test('Add speech provider starts with Service and changes credential fields, n
     t.teardown(host.unmount);
     host.click('Add provider');
     let html = host.html();
-    t.match(html, '>Add speech provider</h4>');
+    t.match(html, '>Add speech provider</h3>');
     t.match(html, /Service<select/);
     t.equal(host.control('select', 'Service').props.value, 'google');
     t.match(html, 'Service account file');
@@ -17,7 +17,7 @@ t.test('Add speech provider starts with Service and changes credential fields, n
     host.change('select', 'Service', 'deepgram');
     html = host.html();
     t.match(html, /API key<input/);
-    t.match(html, '○ No key');
+    t.match(html, 'No key');
     t.notMatch(html, 'Region<input');
     t.notMatch(html, 'Service account file');
     t.ok(html.indexOf('Service<select') < html.indexOf('API key<input'));
@@ -27,7 +27,7 @@ t.test('Add speech provider starts with Service and changes credential fields, n
     host.change('select', 'Service', 'ibmwatson');
     t.notMatch(host.html(), 'Region<input', 'Watson has no existing region-save IPC');
     host.click('Cancel');
-    t.notMatch(host.html(), '>Add speech provider</h4>');
+    t.notMatch(host.html(), '>Add speech provider</h3>');
     await host.settle();
     t.equal(selectionWrites, 0);
 });
@@ -65,7 +65,7 @@ t.test('each key service validates before saving its trimmed key through its ori
         t.ok(calls[1]?.name === setter && calls[1].args.length === 1 && calls[1].args[0] === 'invented-key', `${service}: same key setter and payload`);
         t.equal(calls.length, service === 'azure' ? 3 : 2);
         if (service === 'azure') t.same(calls[2], { name: 'region', args: ['westeurope'] });
-        t.notMatch(host.html(), '>Add speech provider</h4>', `${service}: successful Save closes the editor`);
+        t.notMatch(host.html(), '>Add speech provider</h3>', `${service}: successful Save closes the editor`);
         t.match(host.html(), `Edit ${name}`, `${service}: saved service appears in the list`);
         t.match(host.html(), 'Key saved');
         host.click(`Edit ${name}`);
@@ -84,17 +84,17 @@ t.test('saved-key Test uses the saved slot and retains the real failed result on
     } }, { hasSonioxKey: true });
     t.teardown(host.unmount);
     host.click('Edit Soniox');
-    t.match(host.html(), '● Key saved');
+    t.match(host.html(), 'Key saved');
     t.equal(host.control('input', 'API key').props.value, '', 'saved keys remain write-only');
     host.click('Test'); await host.settle();
-    t.match(host.html(), '✕ Test failed: Invented service refused Test (403)');
+    t.match(host.html(), 'Test failed: Invented service refused Test (403)');
     host.click('Cancel');
-    t.match(host.html(), '✕ Test failed: Invented service refused Test (403)', 'last result stays on its row');
+    t.match(host.html(), 'Test failed: Invented service refused Test (403)', 'last result stays on its row');
     host.click('Edit Soniox');
     mode = 'reject'; host.click('Test'); await host.settle();
-    t.match(host.html(), '✕ Test failed: Invented Test rejection');
+    t.match(host.html(), 'Test failed: Invented Test rejection');
     mode = 'ok'; host.click('Test'); await host.settle();
-    t.match(host.html(), '● The key is accepted');
+    t.match(host.html(), 'The key is accepted');
     t.notMatch(host.html(), 'Test failed:');
     t.equal(calls, 3);
 });
@@ -160,7 +160,7 @@ t.test('Google chooses and immediately saves the account via the existing no-arg
     mode = 'ok'; host.click('Choose file'); await host.settle();
     t.match(host.html(), 'Edit Google Cloud');
     t.match(host.html(), 'File chosen');
-    t.notMatch(host.html(), '>Add speech provider</h4>');
+    t.notMatch(host.html(), '>Add speech provider</h3>');
     t.equal(calls, 4);
 });
 
@@ -181,7 +181,7 @@ t.test('refused and rejected Saves retain the key draft and real message; failed
         host.change('input', 'API key', 'invented-key'); host.click('Save'); await host.settle();
         t.match(host.html(), message);
         t.match(host.html(), 'role="alert"');
-        t.match(host.html(), '>Add speech provider</h4>');
+        t.match(host.html(), '>Add speech provider</h3>');
         t.ok(host.control('input', 'API key').props.value === 'invented-key', 'failed Save retains the draft');
         t.equal(writes, mode === 'validation' ? 0 : 1);
         host.change('select', 'Service', 'deepgram');
@@ -201,7 +201,7 @@ t.test('failed and rejected Removes retain the row, editor and confirmation with
         host.click('Edit Deepgram'); host.click('Remove Deepgram'); host.click('Remove'); await host.settle();
         t.match(host.html(), message);
         t.match(host.html(), 'role="alert"');
-        t.match(host.html(), '>Edit Deepgram</h4>');
+        t.match(host.html(), '>Edit Deepgram</h3>');
         t.match(host.html(), 'Remove Deepgram?');
         t.match(host.html(), 'Key saved');
     }
@@ -226,5 +226,5 @@ t.test('Azure can save only its nonempty trimmed region without erasing or retes
     refused = false; host.click('Save'); await host.settle();
     t.same(regions, ['westeurope', 'westeurope']);
     t.equal(keyCalls, 0);
-    t.notMatch(host.html(), '>Edit Azure Speech</h4>');
+    t.notMatch(host.html(), '>Edit Azure Speech</h3>');
 });

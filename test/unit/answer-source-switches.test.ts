@@ -94,9 +94,10 @@ function host(t: Test, electronAPI: Record<string, unknown>) {
         if (!React.isValidElement<{ children?: React.ReactNode }>(node)) return [];
         return [node as React.ReactElement<Record<string, unknown>>, ...React.Children.toArray(node.props.children).flatMap(elements)];
     };
-    const switches = () => elements(draw()).filter(element => element.props.role === 'switch');
+    // The Switch control is not expanded by the walk: it is found by its props.
+    const switches = () => elements(draw()).filter(element => 'checked' in element.props && typeof element.props.label === 'string');
     const toggle = (label: string) => {
-        const found = switches().find(element => element.props['aria-label'] === label);
+        const found = switches().find(element => element.props.label === label);
         if (!found) throw new Error(`Missing switch: ${label}`);
         return found;
     };
@@ -108,7 +109,7 @@ function host(t: Test, electronAPI: Record<string, unknown>) {
         click: (label: string) => {
             const found = toggle(label);
             if (found.props.disabled) throw new Error(`Disabled switch: ${label}`);
-            (found.props.onClick as () => void)();
+            (found.props.onChange as (next: boolean) => void)(!found.props.checked);
         },
         settle: async () => { await new Promise(resolve => setImmediate(resolve)); },
     };
@@ -123,10 +124,10 @@ t.test('the Sources rows show the backend reply, not hard-coded defaults', t => 
     f.loaded({ meetings: false, materials: true });
     const switches = f.switches();
     t.equal(switches.length, 2, 'meetings and materials only');
-    t.same(switches.map(element => element.props['aria-label']), [
+    t.same(switches.map(element => element.props.label), [
         'Use Past meetings when answering', 'Use Materials (notes and documents) when answering',
     ]);
-    t.same(switches.map(element => element.props['aria-checked']), [false, true]);
+    t.same(switches.map(element => element.props.checked), [false, true]);
     const html = f.html();
     for (const words of [
         'Use when answering', 'Past meetings', 'Materials (notes and documents)',
@@ -146,11 +147,10 @@ t.test('no switch reads On before the reply arrives', t => {
     const switches = f.switches();
     t.equal(switches.length, 2);
     for (const element of switches) {
-        t.equal(element.props['aria-checked'], false);
-        t.notMatch(String(element.props.children), /On/);
+        t.equal(element.props.checked, false);
         t.equal(element.props.disabled, true);
     }
-    t.notMatch(f.html(), '● On');
+    t.notMatch(f.html(), 'aria-checked="true"');
     t.end();
 });
 
@@ -161,7 +161,7 @@ t.test('toggling sends exactly the changed key and shows the new state after the
         setAnswerSources: async (input: unknown) => { sent.push(input); return { success: true }; },
     });
     f.loaded({ meetings: true, materials: false });
-    t.equal(String(f.toggle('Use Materials (notes and documents) when answering').props.children), '○ Off');
+    t.equal(f.toggle('Use Materials (notes and documents) when answering').props.checked, false);
     f.click('Use Materials (notes and documents) when answering');
     await f.settle();
     t.same(sent, [{ materials: true }]);
@@ -178,7 +178,6 @@ t.test('a failed save shows the real error and leaves the switch in its previous
     f.click('Use Materials (notes and documents) when answering');
     await f.settle();
     t.match(f.html(), 'The settings file is read-only.');
-    t.equal(f.toggle('Use Materials (notes and documents) when answering').props['aria-checked'], false);
-    t.equal(String(f.toggle('Use Materials (notes and documents) when answering').props.children), '○ Off');
+    t.equal(f.toggle('Use Materials (notes and documents) when answering').props.checked, false);
     t.end();
 });
