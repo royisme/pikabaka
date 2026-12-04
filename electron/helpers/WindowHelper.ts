@@ -284,6 +284,10 @@ export class WindowHelper {
     if (this.overlayWindow) {
       this.overlayWindow.on('resized', () => this.scheduleSaveOverlayHeight());
 
+      // The menus name the overlay action, so they follow the window's visibility (a shortcut or Cmd+W changes it).
+      this.overlayWindow.on('show', () => this.appState.refreshMenus());
+      this.overlayWindow.on('hide', () => this.appState.refreshMenus());
+
       this.overlayWindow.on('system-context-menu', (e, point) => {
         e.preventDefault();
         if (!this.appState.getUndetectable()) {

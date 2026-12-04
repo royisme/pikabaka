@@ -72,7 +72,7 @@ export interface StoredCredentials extends InterpretingCredentials {
     /** How answers sound (a manner of speaking, free text). Unset means the default style. */
     answerStyle?: string;
     transcriptTranslationEnabled?: boolean;
-    /** Connection id from Models & Agent. An unknown or removed id is not configured. */
+    /** Connection id from Models. An unknown or removed id is not configured. */
     transcriptTranslationProvider?: string;
     transcriptTranslationModel?: string;
     transcriptTranslationPrompt?: string;
@@ -82,7 +82,7 @@ export interface StoredCredentials extends InterpretingCredentials {
     transcriptTranslationTargetLanguage?: string;
     /** Fix misheard words in a final line with a model, from the lines before it. Off by default. */
     transcriptCorrectionEnabled?: boolean;
-    /** Connection id from Models & Agent, like the translation provider. */
+    /** Connection id from Models, like the translation provider. */
     transcriptCorrectionProvider?: string;
     transcriptCorrectionModel?: string;
     /** The one folder the agent's commands run under (a folder per day and per meeting inside it). */
@@ -658,7 +658,7 @@ export class CredentialsManager {
         let use = job === 'agent' ? this.getAgentUse() : this.getModelUse(job);
         if (!use.connectionId && job === 'card') use = this.getAgentUse();
         if (!use.connectionId && job !== 'chat') use = this.getModelUse('chat');
-        if (!use.connectionId || !use.model) return { error: 'Choose the quick answers model in Settings, Models & Agent' };
+        if (!use.connectionId || !use.model) return { error: 'Choose the quick answers model in Settings, Models' };
         const connection = this.resolveConnection(use.connectionId);
         if (!connection) return { error: 'The connection chosen for this job no longer exists' };
         if (!connection.apiKey && connectionNeedsKey(connection.baseUrl)) return { error: `No API key is saved for ${connection.name}` };

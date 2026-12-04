@@ -2,7 +2,7 @@ import { app, globalShortcut, Menu, BrowserWindow, ipcMain, type MenuItemConstru
 import type { WindowHelper } from '../helpers/WindowHelper';
 import path from 'path';
 import fs from 'fs';
-import { hideFromScreenShareItem, meetingItem, screenshotItem, settingsItem } from '../lib/menus';
+import { hideFromScreenShareItem, meetingItem, overlayVisibilityItem, screenshotItem, settingsItem } from '../lib/menus';
 
 export interface KeybindConfig {
     id: string;
@@ -301,11 +301,7 @@ export class KeybindManager {
                     meetingItem(appState, 'start', !meetingActive),
                     meetingItem(appState, 'stop', meetingActive),
                     { type: 'separator' },
-                    {
-                        label: 'Show/Hide Overlay',
-                        accelerator: toggleAccelerator || undefined,
-                        click: () => appState.toggleMainWindow()
-                    },
+                    overlayVisibilityItem(appState, toggleAccelerator || undefined),
                     hideFromScreenShareItem(appState),
                     screenshotItem(appState)
                 ]

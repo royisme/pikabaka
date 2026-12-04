@@ -102,7 +102,7 @@ t.test('choosing a configured service saves that service, its model and language
     const host = await settings(credentials, {
         setSttProvider: async (id: string) => { credentials.sttProvider = id; calls.push(`service:${id}`); return { success: true }; },
         setSttModel: async (id: string, model: string) => {
-            if (credentials.sttProvider === 'google') return { success: false, error: 'Google Cloud is not configured: choose its service-account file in Provider setup.' };
+            if (credentials.sttProvider === 'google') return { success: false, error: 'Google Cloud is not configured: choose its service-account file in Connections.' };
             calls.push(`model:${id}:${model}`); return { success: true };
         },
         setRecognitionLanguage: async (language: string, speaker: string) => { calls.push(`${speaker}:${language}`); return { success: true }; },

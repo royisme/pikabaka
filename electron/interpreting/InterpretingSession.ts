@@ -163,16 +163,16 @@ export class InterpretingSession {
         const d = this.deps;
         const s = d.settings();
         const label = PROVIDER_LABEL[s.provider];
-        if (!s.enabled) return 'Interpreting is turned off. Turn it on in Audio & Translation first.';
+        if (!s.enabled) return 'Interpreting is turned off. Turn it on in Audio first.';
         if (!d.isMeetingActive()) return 'Start a meeting to use Interpreting.';
         if (d.isMuted()) return 'Unmute the microphone to talk.';
-        if (!d.translationReady()) return 'Choose a translation model in Audio & Translation first.';
-        if (!s.voices[s.provider]?.voiceId) return `Choose or clone a voice for ${label} in Audio & Translation first.`;
-        if (!d.apiKey(s.provider)) return `Add your ${label} key in Audio & Translation first.`;
-        if (!s.outputLabel) return 'Choose the virtual microphone in Audio & Translation first.';
+        if (!d.translationReady()) return 'Choose a translation model in Translation first.';
+        if (!s.voices[s.provider]?.voiceId) return `Choose or clone a voice for ${label} in Audio first.`;
+        if (!d.apiKey(s.provider)) return `Add your ${label} key in Audio first.`;
+        if (!s.outputLabel) return 'Choose the virtual microphone in Audio first.';
         const mic = d.micDeviceName();
         if (mic && sameDeviceName(mic, s.outputLabel)) {
-            return "Pika's microphone is the virtual microphone. Choose your real microphone in Audio & Translation.";
+            return "Pika's microphone is the virtual microphone. Choose your real microphone in Audio.";
         }
         return null;
     }

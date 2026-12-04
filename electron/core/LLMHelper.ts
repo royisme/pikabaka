@@ -463,7 +463,7 @@ export class LLMHelper {
       ? `CONTEXT:\n${context}\n\nUSER QUESTION:\n${message}`
       : message;
 
-    // The connection and model chosen for quick answers (Settings, Models & Agent): a host and model id of any kind.
+    // The connection and model chosen for quick answers (Settings, Models): a host and model id of any kind.
     const chatUse = CredentialsManager.getInstance().resolveModelUse('chat');
     if ('connection' in chatUse) {
       yield* this.streamViaConnectionChat(chatUse.connection, chatUse.model, options?.verbatimPrompt ? systemPromptOverride ?? '' : this.injectLanguageInstruction(systemPromptOverride || systemPrompt()), userContent, imagePaths, options?.history, options?.signal);

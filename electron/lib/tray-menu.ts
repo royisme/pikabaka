@@ -3,7 +3,7 @@ import fs from "fs"
 import path from "path"
 import { KeybindManager } from "../services/KeybindManager"
 import type { AppState } from "../main"
-import { hideFromScreenShareItem, meetingItem, screenshotItem, settingsItem } from "./menus"
+import { hideFromScreenShareItem, meetingItem, overlayVisibilityItem, screenshotItem, settingsItem } from "./menus"
 
 export function showTray(appState: AppState): void {
   const state = appState as any;
@@ -60,8 +60,7 @@ export function trayMenuTemplate(appState: AppState): MenuItemConstructorOptions
     { label: 'Meeting in progress', enabled: false },
     meetingItem(appState, 'stop'),
     { type: 'separator' },
-    // One toggle with a fixed label: the menu is not rebuilt when a shortcut shows or hides the overlay.
-    { label: 'Show/Hide Overlay', accelerator: toggleAccelerator, click: () => appState.toggleMainWindow() },
+    overlayVisibilityItem(appState, toggleAccelerator),
     hideFromScreenShareItem(appState),
     screenshotItem(appState),
     { type: 'separator' },

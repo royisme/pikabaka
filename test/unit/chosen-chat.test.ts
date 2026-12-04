@@ -53,7 +53,7 @@ t.test('a missing selection is not replaced with another model or an apology', a
     Reflect.set(manager, 'credentials', {});
     CredentialsManager.getInstance = () => manager;
     const llm = helper();
-    await t.rejects(llm.generateContentStructured('Invented request'), { message: 'Choose the quick answers model in Settings, Models & Agent' });
+    await t.rejects(llm.generateContentStructured('Invented request'), { message: 'Choose the quick answers model in Settings, Models' });
 });
 
 t.test('each connection protocol preserves role history and receives the abort signal', async t => {

@@ -69,7 +69,7 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
       console.log(`[Main] Using DeepgramStreamingSTT for ${speaker}`);
       stt = new DeepgramStreamingSTT(apiKey);
     } else {
-      throw new Error('Deepgram is not configured: add its key in Provider setup.');
+      throw new Error('Deepgram is not configured: add its key in Connections.');
     }
   } else if (sttProvider === 'gemini') {
     const apiKey = CredentialsManager.getInstance().getGeminiApiKey();
@@ -85,7 +85,7 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
       console.log(`[Main] Using SonioxStreamingSTT for ${speaker}`);
       stt = new SonioxStreamingSTT(apiKey);
     } else {
-      throw new Error('Soniox is not configured: add its key in Provider setup.');
+      throw new Error('Soniox is not configured: add its key in Connections.');
     }
   } else if (sttProvider === 'elevenlabs') {
     const apiKey = CredentialsManager.getInstance().getElevenLabsApiKey();
@@ -93,7 +93,7 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
       console.log(`[Main] Using ElevenLabsStreamingSTT for ${speaker}`);
       stt = new ElevenLabsStreamingSTT(apiKey);
     } else {
-      throw new Error('ElevenLabs is not configured: add its key in Provider setup.');
+      throw new Error('ElevenLabs is not configured: add its key in Connections.');
     }
   } else if (sttProvider === 'openai') {
     const apiKey = CredentialsManager.getInstance().getOpenAiSttApiKey();
@@ -101,7 +101,7 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
       console.log(`[Main] Using OpenAIStreamingSTT (WebSocket+REST fallback) for ${speaker}`);
       stt = new OpenAIStreamingSTT(apiKey);
     } else {
-      throw new Error('OpenAI is not configured: add its key in Provider setup.');
+      throw new Error('OpenAI is not configured: add its key in Connections.');
     }
   } else if (sttProvider === 'groq' || sttProvider === 'azure' || sttProvider === 'ibmwatson') {
     let apiKey: string | undefined;
@@ -124,11 +124,11 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
       stt = new RestSTT(sttProvider, apiKey, modelOverride, region);
     } else {
       const name = sttProvider === 'groq' ? 'Groq' : sttProvider === 'azure' ? 'Azure' : 'IBM Watson';
-      throw new Error(`${name} is not configured: add its key in Provider setup.`);
+      throw new Error(`${name} is not configured: add its key in Connections.`);
     }
   } else {
     if (!CredentialsManager.getInstance().getGoogleServiceAccountPath()) {
-      throw new Error('Google Cloud is not configured: choose its service-account file in Provider setup.');
+      throw new Error('Google Cloud is not configured: choose its service-account file in Connections.');
     }
     stt = new GoogleSTT();
   }

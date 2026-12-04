@@ -73,7 +73,7 @@ export function isInterpretingTranslationReady(): boolean {
 /** One translation of what the user said, with no context: the recent turns run the other way. */
 export function translateForInterpreting(appState: AppState, text: string): Promise<string> {
   const config = interpretingConfig();
-  if (!config.isConfigured) return Promise.reject(new Error('Choose a translation model in Audio & Translation first.'));
+  if (!config.isConfigured) return Promise.reject(new Error('Choose a translation model in Translation first.'));
   return runTranslationRequest(appState, config, { text, segmentId: 'interpreting', noContext: true }, () => {});
 }
 
