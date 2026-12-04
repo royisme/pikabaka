@@ -72,7 +72,8 @@ t.test('Settings shows the panes in toolbar order and each section string select
 });
 
 t.test('General ends with the version and update row; Translation is its own pane', t => {
-    t.match(renderSettings('general'), '>Updates</h5>');
+    t.match(renderSettings('general'), 'Check for Updates');
+    t.match(renderSettings('general'), 'Automatically check for updates');
     t.match(renderSettings('general'), 'Support this project');
     t.match(renderSettings('general'), 'Buy Me a Coffee');
     t.notMatch(renderSettings('audio'), '>Translation</h3>');
@@ -223,7 +224,7 @@ t.test('General no longer renders answer controls and keeps its other settings',
     t.notMatch(html, 'ai-response-language');
     t.notMatch(html, 'How answers sound');
     t.notMatch(html, 'answer-style-settings');
-    for (const label of ['General settings', 'Theme', 'Live transcript', 'Overlay opacity']) {
+    for (const label of ['Startup', 'Theme', 'Live transcript', 'Overlay opacity']) {
         t.match(html, label);
     }
     for (const label of ['Process Disguise', 'Activity Monitor', 'System Settings']) {

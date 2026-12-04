@@ -2,7 +2,7 @@ import React, { createContext, useContext } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { AiConnectionType, AiConnectionView } from '../../types/electron';
 import ModelCombobox from './ModelCombobox';
-import { secondaryButton } from './buttonStyles';
+import { inputClass, secondaryButton, selectClass } from './buttonStyles';
 
 export const ProviderNavigation = createContext<{ editorId?: string; open: (id?: string) => void } | null>(null);
 export const configuredProvider = (c: AiConnectionView) => !c.builtin || c.hasApiKey || c.customBaseUrl;
@@ -21,17 +21,23 @@ interface ConnectionModelPickerProps {
     emptyLabel?: string;
     modelPlaceholder?: string;
     types?: AiConnectionType[];
+    /** One line of controls instead of two labelled columns; `children` (a Test button, a status) end that line. */
+    compact?: boolean;
+    children?: React.ReactNode;
     onChange: (next: { connectionId: string; model: string }) => void;
+    /** A model was picked from the list or entered with Enter. */
     onModelSelect?: (next: { connectionId: string; model: string }) => void;
+    /** Focus left the model field with this text in it. */
+    onModelBlur?: (next: { connectionId: string; model: string }) => void;
 }
 
 /**
  * A connection and an exact model id, typed or picked from what the host serves. The picker only edits
- * values; the screen that holds it has the Save button. The connection list and each connection's model
- * list are queries: the list is cached per connection, so choosing another connection never shows the
- * previous one's models, and nothing here needs an effect.
+ * values; the screen that holds it decides when to save (a Save button, or the commit callbacks above).
+ * The connection list and each connection's model list are queries: the list is cached per connection,
+ * so choosing another connection never shows the previous one's models, and nothing here needs an effect.
  */
-const ConnectionModelPicker: React.FC<ConnectionModelPickerProps> = ({ id, connectionId, model, emptyLabel, modelPlaceholder = 'Model id', types, onChange, onModelSelect }) => {
+const ConnectionModelPicker: React.FC<ConnectionModelPickerProps> = ({ id, connectionId, model, emptyLabel, modelPlaceholder = 'Model id', types, compact, children, onChange, onModelSelect, onModelBlur }) => {
     const navigation = useContext(ProviderNavigation);
     const { data: connections = [], error: listError } = useQuery<AiConnectionView[]>({ queryKey: ['ai-connections'], queryFn: () => window.electronAPI.aiConnectionsList() });
     const selected = connections.find(c => c.id === connectionId);
@@ -52,16 +58,18 @@ const ConnectionModelPicker: React.FC<ConnectionModelPickerProps> = ({ id, conne
             ? { tone: 'info', text: `${models.data.length} models listed. You can also type any model id.` }
             : null;
 
+    const labelClass = compact ? 'sr-only' : 'text-xs font-medium text-text-secondary block';
+
     return (
         <div className="space-y-1.5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                    <label htmlFor={`${id}-connection`} className="text-xs font-medium text-text-secondary block">Connection</label>
+            <div className={compact ? 'flex flex-wrap items-center gap-2' : 'grid grid-cols-1 md:grid-cols-2 gap-3'}>
+                <div className={compact ? 'w-56 max-w-full' : 'space-y-1.5'}>
+                    <label htmlFor={`${id}-connection`} className={labelClass}>Connection</label>
                     <select
                         id={`${id}-connection`}
                         value={connectionId}
                         onChange={(e) => onChange({ connectionId: e.target.value, model: e.target.value === connectionId ? model : '' })}
-                        className={field}
+                        className={compact ? `${selectClass} w-full` : field}
                     >
                         {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
                         {connectionId && !selected && <option value={connectionId}>{connectionId} (unavailable)</option>}
@@ -70,23 +78,26 @@ const ConnectionModelPicker: React.FC<ConnectionModelPickerProps> = ({ id, conne
                         ))}
                     </select>
                 </div>
-                <div className="space-y-1.5">
-                    <label htmlFor={`${id}-model`} className="text-xs font-medium text-text-secondary block">Model</label>
-                    <div className="flex items-center gap-2">
+                <div className={compact ? 'flex min-w-48 flex-1 items-center gap-2' : 'space-y-1.5'}>
+                    <label htmlFor={`${id}-model`} className={labelClass}>Model</label>
+                    <div className={compact ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex items-center gap-2'}>
                         <ModelCombobox
                             id={`${id}-model`}
                             value={model}
                             options={options}
                             onChange={(next) => onChange({ connectionId, model: next })}
                             onSelect={(next) => onModelSelect?.({ connectionId, model: next })}
+                            onBlur={(next) => onModelBlur?.({ connectionId, model: next })}
                             placeholder={modelPlaceholder}
                             disabled={connectionId === '' && emptyLabel !== undefined}
+                            className={compact ? inputClass : undefined}
                         />
-                        <button onClick={() => void models.refetch()} disabled={!connectionId || models.isFetching} className={`${secondaryButton} h-11 shrink-0`}>Fetch</button>
+                        <button onClick={() => void models.refetch()} disabled={!connectionId || models.isFetching} className={`${secondaryButton} ${compact ? '' : 'h-11'} shrink-0`}>Fetch</button>
                     </div>
                 </div>
+                {compact && children}
             </div>
-            {navigation ? (
+            {!compact && (navigation ? (
                 <button type="button" onClick={() => navigation.open(selected?.id)} className="text-xs text-primary hover:underline text-left break-words">
                     {selected ? `Edit ${selected.name} in Connections` : 'Open Connections'}
                 </button>
@@ -94,7 +105,7 @@ const ConnectionModelPicker: React.FC<ConnectionModelPickerProps> = ({ id, conne
                 <button type="button" onClick={() => window.electronAPI.openSettingsSection(selected ? `providers:${selected.id}` : 'providers')} className="text-xs text-primary hover:underline text-left break-words">
                     {selected ? `Edit ${selected.name} in Connections` : 'Open Connections'}
                 </button>
-            )}
+            ))}
             {listError ? <p role="alert" className="text-[11px] text-text-primary">✕ {(listError as Error).message}</p> : null}
             {note && <p className={`text-[11px] ${note.tone === 'error' ? 'text-state-danger' : 'text-text-tertiary'}`}>{note.text}</p>}
         </div>
