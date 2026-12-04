@@ -1,5 +1,23 @@
 # Changelog
 
+## [3.6.0](https://github.com/royisme/pikabaka/compare/v3.5.0...v3.6.0) (2026-12-04)
+
+
+### Features
+
+* **stt:** the Google Cloud speech model can be changed, and ElevenLabs lists scribe_v3_live ([19e7f91](https://github.com/royisme/pikabaka/commit/19e7f9170dcd5f2423e6820dc4d00b02b4528db9))
+
+
+### Bug Fixes
+
+* **cards:** proactive cards survive thinking models, and every card says what became of it ([0d041f4](https://github.com/royisme/pikabaka/commit/0d041f491584dce2ec88072561034ee5f7e5f9c4))
+
+
+### Refactoring
+
+* **ipc:** remove IPC entries nothing calls and the code only they reached ([63f6403](https://github.com/royisme/pikabaka/commit/63f640334c8b3664d8c7d875878a4594df76d92e))
+* **native:** remove the license functions from the audio module ([d5281ad](https://github.com/royisme/pikabaka/commit/d5281ad191a14bd693c561e856098c396b183eb3))
+
 ## [3.5.0](https://github.com/royisme/pikabaka/compare/v3.4.0...v3.5.0) (2026-11-12)
 
 
