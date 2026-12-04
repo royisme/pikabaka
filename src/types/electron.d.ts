@@ -72,8 +72,6 @@ export interface ElectronAPI {
   getOpenAtLogin: () => Promise<boolean>
   getPermissionStatus: () => Promise<{ microphone: string; screen: string }>
   openPrivacySettings: (type: 'microphone' | 'screen') => Promise<{ success: boolean }>
-  onSettingsVisibilityChange: (callback: (isVisible: boolean) => void) => () => void
-  toggleSettingsWindow: (coords?: { x: number; y: number }) => Promise<void>
   openSettingsSection: (section: string) => Promise<{ success: boolean }>
   onOpenSettingsSection: (callback: (data: { section: string }) => void) => () => void
   onMenuMeetingCommand: (callback: (command: 'start' | 'stop') => void) => () => void
@@ -199,6 +197,7 @@ export interface ElectronAPI {
   updateMeetingSummary: (id: string, updates: MeetingSummaryUpdates) => Promise<boolean>
   deleteMeeting: (id: string) => Promise<boolean>
   setWindowMode: (mode: 'launcher' | 'overlay', inactive?: boolean) => Promise<void>
+  showLauncherAlongside: () => Promise<{ success: boolean }>
 
   // Intelligence Mode Events
   onIntelligenceAssistUpdate: (callback: (data: { insight: string }) => void) => () => void
@@ -222,9 +221,6 @@ export interface ElectronAPI {
 
   // Model Management
   toggleModelSelector: (coords: { x: number; y: number }) => Promise<void>;
-
-  // Settings Window
-  toggleSettingsWindow: (coords?: { x: number; y: number }) => Promise<void>;
 
   // Demo
   seedDemo: () => Promise<{ success: boolean }>;

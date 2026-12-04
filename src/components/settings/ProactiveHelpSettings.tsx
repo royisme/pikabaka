@@ -97,7 +97,7 @@ const ProactiveHelpSettings = ({ onOpenProviders }: { onOpenProviders: () => voi
                     <input type="text" value={model} onChange={(e) => setDraft({ ...draft, model: e.target.value })} placeholder="Model id" className={input} />
                 </div>
                 <p className="text-xs text-text-secondary">
-                    The decision service address and key are in <button type="button" onClick={onOpenProviders} className="text-primary hover:underline">Provider setup</button>.
+                    The decision service address and key are in <button type="button" onClick={onOpenProviders} className="text-primary hover:underline">Connections</button>.
                 </p>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

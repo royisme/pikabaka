@@ -61,7 +61,7 @@ function hideWindowsForScreenshot(appState: AppState, session: ScreenshotCapture
   }
 
   if (session.wasSettingsVisible) {
-    appState.settingsWindowHelper.closeWindow();
+    appState.settingsWindowHelper.hideWindow();
   }
 
   if (session.wasMainWindowVisible) {
@@ -82,11 +82,7 @@ function restoreWindowsAfterScreenshot(appState: AppState, session: ScreenshotCa
   }
 
   if (session.wasSettingsVisible) {
-    const settingsWindow = appState.settingsWindowHelper.getSettingsWindow();
-    if (settingsWindow && !settingsWindow.isDestroyed()) {
-      const { x, y } = settingsWindow.getBounds();
-      appState.settingsWindowHelper.showWindow(x, y, { activate });
-    }
+    appState.settingsWindowHelper.showWindow({ activate });
   }
 
   if (session.wasModelSelectorVisible) {

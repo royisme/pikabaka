@@ -26,7 +26,7 @@ async function settings(credentials: Record<string, unknown>, api = {}) {
     const effects: Array<() => void | (() => void)> = [];
     let index = 0;
     let mounted = false;
-    const { default: Overlay } = mockRequire(path.resolve('src/components/SettingsOverlay.tsx'), {
+    const { default: Overlay } = mockRequire(path.resolve('src/components/SettingsWindow.tsx'), {
         react: { ...React,
             useState: (initial: unknown) => {
                 const slot = index++;
@@ -44,8 +44,8 @@ async function settings(credentials: Record<string, unknown>, api = {}) {
         [path.resolve('src/hooks/useResolvedTheme.ts')]: { useResolvedTheme: () => 'dark' },
         [path.resolve('src/hooks/useLocalStorageValue.ts')]: { useLocalStorageValue: () => [null, noop] },
         [path.resolve('src/utils/platformUtils.ts')]: { isMac: true, isWindows: false },
-    }) as typeof import('../../src/components/SettingsOverlay');
-    const draw = () => { index = 0; return Overlay({ isOpen: true, initialTab: 'audio', onClose: noop }); };
+    }) as typeof import('../../src/components/SettingsWindow');
+    const draw = () => { index = 0; return Overlay({ initialSection: 'audio' }); };
     const speech = () => elements(draw()).find(element => element.type === 'div' && React.Children.toArray(element.props.children).some(child => React.isValidElement<{ children: string }>(child) && child.type === 'h3' && child.props.children === 'Speech recognition'))!;
     draw(); mounted = true;
     const cleanups = effects.map(effect => effect());
@@ -69,7 +69,7 @@ t.test('Audio lists only configured speech services and never selects a replacem
     t.match(host.html(), '✕');
     t.equal(host.button('Save speech settings').props.disabled, true, 'a stale choice cannot be saved as working');
     t.notOk(elements(host.speech()).some(element => 'apiKey' in element.props), 'no model Fetch for the missing service');
-    const link = host.button('Provider setup');
+    const link = host.button('Connections');
     (link.props.onClick as () => void)();
     t.ok(elements(host.draw()).some(element => typeof element.type === 'function' && element.type.name === 'ProviderSetupSettings'), 'repair opens the real setup page');
 });
@@ -80,7 +80,7 @@ t.test('Audio with no configured service shows setup, not a working Google defau
     t.notOk(host.picker());
     t.match(host.html(), 'No speech services configured.');
     t.match(host.html(), 'Google Cloud: not configured');
-    t.ok(host.button('Provider setup'));
+    t.ok(host.button('Connections'));
     t.equal(host.button('Save speech settings').props.disabled, true);
 });
 

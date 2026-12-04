@@ -68,9 +68,6 @@ export async function initializeApp() {
   // Register global shortcuts using KeybindManager
   KeybindManager.getInstance().registerGlobalShortcuts()
 
-  // Pre-create settings window in background for faster first open
-  appState.settingsWindowHelper.preloadWindow()
-
   // Diagnostic: log all BrowserWindows to debug duplicate dock icons
   const allWindows = BrowserWindow.getAllWindows();
   console.log(`[Diagnostic] Total BrowserWindows after init: ${allWindows.length}`);

@@ -42,7 +42,7 @@ interface OverlayTopBarProps {
     onHide: () => void;
     onQuit: () => void;
     onOpenModelSelector: (triggerRect: DOMRect) => void;
-    onOpenSettings: (triggerRect: DOMRect) => void;
+    onOpenSettings: () => void;
     onToggleMousePassthrough: () => void;
     onOpenLauncher: () => void;
 }
@@ -150,8 +150,8 @@ const OverlayTopBar: React.FC<OverlayTopBarProps> = ({
         ...(translationConfigured
             ? [
                   { key: 'translate', label: 'Translate', role: 'menuitemcheckbox', checked: translationEnabled, hint: toggleTranslationKeys.length > 0 ? <KeyBadge keys={toggleTranslationKeys} /> : undefined, onSelect: onToggleTranslation, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem,
-                  { key: 'their-language', label: `Their language: ${shortLanguageLabel(theirLanguage, theirLanguageLabel)}`, onSelect: () => { void window.electronAPI?.toggleSettingsWindow?.(); }, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem,
-                  { key: 'my-language', label: `You speak: ${shortLanguageLabel(myLanguage, myLanguageLabel)}`, onSelect: () => { void window.electronAPI?.toggleSettingsWindow?.(); }, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem,
+                  { key: 'their-language', label: `Their language: ${shortLanguageLabel(theirLanguage, theirLanguageLabel)}`, onSelect: () => { void window.electronAPI?.openSettingsSection('audio'); }, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem,
+                  { key: 'my-language', label: `You speak: ${shortLanguageLabel(myLanguage, myLanguageLabel)}`, onSelect: () => { void window.electronAPI?.openSettingsSection('audio'); }, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem,
                   { key: 'original', label: 'Show original', role: 'menuitemcheckbox', checked: displayMode === 'both', hint: toggleOriginalKeys.length > 0 ? <KeyBadge keys={toggleOriginalKeys} /> : undefined, onSelect: onToggleOriginal, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem,
               ]
             : []),

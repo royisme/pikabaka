@@ -19,55 +19,68 @@ Object.defineProperty(globalThis, 'document', {
     configurable: true,
     value: { documentElement: { getAttribute: () => 'dark' } },
 });
-const { default: SettingsOverlay } = mockRequire(path.resolve('src/components/SettingsOverlay.tsx'), {
+const { default: SettingsWindow } = mockRequire(path.resolve('src/components/SettingsWindow.tsx'), {
     react: React,
     '@tanstack/react-query': ReactQuery,
     'framer-motion': FramerMotion,
     [path.resolve('src/hooks/useResolvedTheme.ts')]: { useResolvedTheme: () => 'dark' },
     [path.resolve('src/hooks/useLocalStorageValue.ts')]: { useLocalStorageValue: () => [null, () => {}] },
     [path.resolve('src/utils/platformUtils.ts')]: { isMac: true, isWindows: false },
-}) as typeof import('../../src/components/SettingsOverlay');
+}) as typeof import('../../src/components/SettingsWindow');
 
-function renderSettings(initialTab: string, connections: AiConnectionView[] = [], speechCredentials = {}) {
+function renderSettings(initialSection: string, connections: AiConnectionView[] = [], speechCredentials = {}) {
     const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, staleTime: Infinity, retry: false } } });
     client.setQueryData(['ai-connections'], connections);
     client.setQueryData(['speech-credentials'], speechCredentials);
     const html = renderToStaticMarkup(React.createElement(
         QueryClientProvider,
         { client },
-        React.createElement(SettingsOverlay, { isOpen: true, onClose: () => {}, initialTab })
+        React.createElement(SettingsWindow, { initialSection })
     ));
     client.clear();
     return html;
 }
 
-function sidebarButtons(html: string) {
-    const nav = html.match(/<nav\b[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+function toolbarButtons(html: string) {
+    const nav = html.match(/<nav\b[^>]*aria-label="Settings panes"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
     return Array.from(nav.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g), match => ({
         attributes: match[1],
         label: match[2].replace(/<[^>]*>/g, '').replaceAll('&amp;', '&').trim(),
     }));
 }
 
-t.test('Settings preserves the sidebar order and every initialTab id', t => {
-    const tabs = [
+t.test('Settings shows the panes in toolbar order and each section string selects its pane', t => {
+    const panes = [
         ['general', 'General'],
-        ['audio', 'Audio & Translation'],
-        ['ai-providers', 'Models & Agent'],
-        ['providers', 'Provider setup'],
-        ['keybinds', 'Shortcuts'],
-        ['profile', 'Knowledge'],
-        ['about', 'About'],
+        ['audio', 'Audio'],
+        ['translation', 'Translation'],
+        ['models', 'Models'],
+        ['providers', 'Connections'],
+        ['shortcuts', 'Shortcuts'],
+        ['knowledge', 'Knowledge'],
     ];
-    for (const [id, label] of tabs) {
-        const buttons = sidebarButtons(renderSettings(id));
-        t.same(buttons.map(button => button.label), tabs.map(tab => tab[1]), `${id}: sidebar order`);
-        t.same(buttons.filter(button => button.attributes.includes('bg-bg-item-active text-text-primary')).map(button => button.label), [label], `${id}: selects the expected tab`);
+    const selected = (section: string) => toolbarButtons(renderSettings(section)).filter(button => button.attributes.includes('aria-current="page"')).map(button => button.label);
+    for (const [id, label] of panes) {
+        t.same(toolbarButtons(renderSettings(id)).map(button => button.label), panes.map(pane => pane[1]), `${id}: toolbar order`);
+        t.same(selected(id), [label], `${id}: selects the expected pane`);
     }
+    t.same(selected('audio:interpreting'), ['Audio'], 'a section anchor stays on its pane');
+    t.same(selected('providers:openai'), ['Connections'], 'a connection id opens Connections');
+    t.same(selected('about'), ['General'], 'a removed pane opens General');
+    t.same(selected('nonsense'), ['General'], 'an unknown pane opens General');
     t.end();
 });
 
-t.test('Provider setup shows storage notices with words and marks, only for plaintext or locked', t => {
+t.test('General ends with the version and update row; Translation is its own pane', t => {
+    t.match(renderSettings('general'), '>Updates</h5>');
+    t.match(renderSettings('general'), 'Support this project');
+    t.match(renderSettings('general'), 'Buy Me a Coffee');
+    t.notMatch(renderSettings('audio'), '>Translation</h3>');
+    t.match(renderSettings('translation'), '>Translation</h3>');
+    t.end();
+});
+
+t.test('Connections shows storage notices with words and marks, only for plaintext or locked', t => {
     const plaintext = renderSettings('providers', [], { storage: { mode: 'plaintext', reason: 'No keychain on this invented system.' } });
     t.match(plaintext, '▲ Keys are stored in a plain local file.');
     t.match(plaintext, 'No keychain on this invented system.');
@@ -77,15 +90,15 @@ t.test('Provider setup shows storage notices with words and marks, only for plai
     const encrypted = renderSettings('providers', [], { storage: { mode: 'encrypted' } });
     t.notMatch(encrypted, 'Keys are stored in a plain local file');
     t.notMatch(encrypted, 'Stored credentials are locked');
-    t.notMatch(renderSettings('ai-providers', [], { storage: { mode: 'plaintext', reason: 'Invented notice reason' } }), 'Invented notice reason', 'notice belongs to Provider setup only');
+    t.notMatch(renderSettings('models', [], { storage: { mode: 'plaintext', reason: 'Invented notice reason' } }), 'Invented notice reason', 'notice belongs to Connections only');
     t.end();
 });
 
-t.test('Provider setup alone renders the provider list without presets and with a model-jobs link', t => {
+t.test('Connections alone renders the provider list without presets and with a model-jobs link', t => {
     const html = renderSettings('providers');
-    t.match(html, /<h3[^>]*>Provider setup<\/h3>/);
+    t.match(html, /<h3[^>]*>Connections<\/h3>/);
     t.match(html, /<h3[^>]*>Language model providers<\/h3>/);
-    t.match(html, /The services Pika connects to\. Which model does which job is set under <button\b[^>]*>Models &amp; Agent<\/button>\./);
+    t.match(html, /The services Pika connects to\. Which model does which job is set under <button\b[^>]*>Models<\/button>\./);
     t.match(html, 'No providers yet. Add one to use a model.');
     t.match(html, '>Add provider</button>');
     t.notMatch(html, '>Ollama (local)</button>', 'S1b removes presets');
@@ -95,7 +108,7 @@ t.test('Provider setup alone renders the provider list without presets and with 
     t.end();
 });
 
-t.test('Provider setup lists only speech services with a saved key or account below language models', t => {
+t.test('Connections lists only speech services with a saved key or account below language models', t => {
     const html = renderSettings('providers', [], { hasSonioxKey: true, hasAzureKey: true, googleServiceAccountPath: '/synthetic/account.json' });
     const speech = html.slice(html.indexOf('>Speech-to-text providers</h3>'));
     t.ok(html.indexOf('>Language model providers</h3>') < html.indexOf('>Speech-to-text providers</h3>'));
@@ -109,7 +122,7 @@ t.test('Provider setup lists only speech services with a saved key or account be
     t.end();
 });
 
-t.test('Provider setup places a separate Decision service section below speech, not a model provider', t => {
+t.test('Connections places a separate Decision service section below speech, not a model provider', t => {
     const html = renderSettings('providers');
     t.match(html, /<h3[^>]*>Decision service<\/h3>/);
     t.ok(html.indexOf('>Speech-to-text providers</h3>') < html.indexOf('>Decision service</h3>'));
@@ -124,18 +137,18 @@ t.test('floating picker repair section opens the named hidden built-in editor', 
     }]);
     t.match(html, '>Edit OpenAI</h4>');
     t.match(html, 'No providers yet. Add one to use a model.');
-    t.same(sidebarButtons(html).filter(button => button.attributes.includes('bg-bg-item-active text-text-primary')).map(button => button.label), ['Provider setup']);
+    t.same(toolbarButtons(html).filter(button => button.attributes.includes('bg-bg-item-active text-text-primary')).map(button => button.label), ['Connections']);
     t.end();
 });
 
-t.test('Audio keeps speech selection but replaces account/key fields with a plain Provider setup link', t => {
+t.test('Audio keeps speech selection but replaces account/key fields with a plain Connections link', t => {
     const html = renderSettings('audio');
-    const speech = html.slice(html.indexOf('>Speech recognition</h3>'), html.indexOf('>Translation</h3>'));
+    const speech = html.slice(html.indexOf('>Speech recognition</h3>'), html.indexOf('>Fix misheard words</h3>'));
     t.match(speech, 'Speech Provider');
     t.match(speech, 'Their language');
     t.match(speech, 'You speak');
     t.match(speech, 'Save speech settings');
-    t.match(speech, /Keys and accounts are in <button[^>]*type="button"[^>]*>Provider setup<\/button>/);
+    t.match(speech, /Keys and accounts are in <button[^>]*type="button"[^>]*>Connections<\/button>/);
     t.notMatch(speech, 'Service Account JSON');
     t.notMatch(speech, 'Select File');
     t.notMatch(speech, 'type="password"');
@@ -143,13 +156,13 @@ t.test('Audio keeps speech selection but replaces account/key fields with a plai
     t.end();
 });
 
-t.test('Audio offers every configured service, uses saved keys for model Fetch, and its setup link opens Provider setup', t => {
+t.test('Audio offers every configured service, uses saved keys for model Fetch, and its setup link opens Connections', t => {
     const state: unknown[] = [];
     let index = 0;
     const client = new QueryClient();
     t.teardown(() => client.clear());
     const noop = () => {};
-    const { default: Overlay } = mockRequire(path.resolve('src/components/SettingsOverlay.tsx'), {
+    const { default: Overlay } = mockRequire(path.resolve('src/components/SettingsWindow.tsx'), {
         react: { ...React,
             useState: (initial: unknown) => {
                 const slot = index++;
@@ -169,8 +182,8 @@ t.test('Audio offers every configured service, uses saved keys for model Fetch, 
         [path.resolve('src/hooks/useResolvedTheme.ts')]: { useResolvedTheme: () => 'dark' },
         [path.resolve('src/hooks/useLocalStorageValue.ts')]: { useLocalStorageValue: () => [null, noop] },
         [path.resolve('src/utils/platformUtils.ts')]: { isMac: true, isWindows: false },
-    }) as typeof import('../../src/components/SettingsOverlay');
-    const draw = () => { index = 0; return Overlay({ isOpen: true, initialTab: 'audio', onClose: noop }); };
+    }) as typeof import('../../src/components/SettingsWindow');
+    const draw = () => { index = 0; return Overlay({ initialSection: 'audio' }); };
     type Element = React.ReactElement<Record<string, unknown> & { children?: React.ReactNode }>;
     const elements = (tree: React.ReactNode): Element[] => React.isValidElement<Element['props']>(tree)
         ? [tree, ...React.Children.toArray(tree.props.children).flatMap(elements)] : [];
@@ -188,7 +201,7 @@ t.test('Audio offers every configured service, uses saved keys for model Fetch, 
         const model = elements(section).find(element => 'apiKey' in element.props);
         if (model) t.equal(model.props.apiKey, '', `${id}: model Fetch uses the saved key`);
     }
-    const link = elements(speech()).find(element => element.type === 'button' && element.props.children === 'Provider setup')!;
+    const link = elements(speech()).find(element => element.type === 'button' && element.props.children === 'Connections')!;
     t.equal(link.props.type, 'button');
     (link.props.onClick as () => void)();
     t.ok(elements(draw()).some(element => typeof element.type === 'function' && element.type.name === 'ProviderSetupSettings'), 'the link changes the actual Settings page');
@@ -199,8 +212,8 @@ t.test('Audio offers every configured service, uses saved keys for model Fetch, 
     const proactive = elements(modelsTree).find(element => typeof element.type === 'function' && element.type.name === 'ProactiveHelpSettings')!;
     const host = gateHost('ProactiveHelpSettings', {}, gateSettings, proactive.props.onOpenProviders as () => void);
     t.teardown(host.unmount);
-    host.click('Provider setup');
-    t.ok(elements(draw()).some(element => typeof element.type === 'function' && element.type.name === 'ProviderSetupSettings'), 'Proactive help forwards navigation through its parent and opens the actual Provider setup page');
+    host.click('Connections');
+    t.ok(elements(draw()).some(element => typeof element.type === 'function' && element.type.name === 'ProviderSetupSettings'), 'Proactive help forwards navigation through its parent and opens the actual Connections page');
     t.end();
 });
 
@@ -220,7 +233,7 @@ t.test('General no longer renders answer controls and keeps its other settings',
 });
 
 t.test('answer language and collapsed style belong only to the Quick answers row', t => {
-    const html = renderSettings('ai-providers');
+    const html = renderSettings('models');
     const quickAnswers = html.slice(html.indexOf('>Quick answers</h4>'), html.indexOf('>Summaries</h4>'));
     const laterRows = html.slice(html.indexOf('>Summaries</h4>'));
     t.match(quickAnswers, 'Answers in the overlay. The top-bar model selector switches this model.');
@@ -233,10 +246,10 @@ t.test('answer language and collapsed style belong only to the Quick answers row
     t.end();
 });
 
-t.test('Models & Agent renders its job rows and a real Provider setup button, not Connections', t => {
-    const html = renderSettings('ai-providers');
+t.test('Models renders its job rows and a real Connections button, not the Connections pane', t => {
+    const html = renderSettings('models');
     t.notMatch(html, /<h3[^>]*>Connections<\/h3>/);
-    t.match(html, /Connections and keys are in <button\b[^>]*type="button"[^>]*>Provider setup<\/button>\./);
+    t.match(html, /Services and keys are in <button\b[^>]*type="button"[^>]*>Connections<\/button>\./);
     for (const label of ['Quick answers', 'Summaries', 'Agent', 'Proactive help']) {
         t.match(html, new RegExp(`<h[34][^>]*>${label}</h[34]>`));
     }

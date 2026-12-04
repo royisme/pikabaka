@@ -124,7 +124,7 @@ const TranslationSettings = ({ languages }: { languages: Array<{ value: string; 
                         model={value.model}
                         onChange={(next) => change({ provider: next.connectionId, model: next.model })}
                     />
-                    <p className="text-[11px] text-text-tertiary">Add connections and their API keys in Provider setup.</p>
+                    <p className="text-[11px] text-text-tertiary">Add connections and their API keys in Connections.</p>
                     <TranslationTest
                         provider={value.provider}
                         model={value.model}

@@ -88,14 +88,12 @@ for (const os of ['darwin', 'win32', 'linux']) {
         let meeting = false;
         let created = 0;
         let restored = 0;
-        let preloaded = 0;
         let registered = 0;
         const noop = () => {};
         const trayMenu = { showTray: () => tray.push('show'), hideTray: () => tray.push('hide') };
         const state = {
             getUndetectable: () => settings.get('isUndetectable'), getIsMeetingActive: () => meeting,
             processingHelper: { loadStoredCredentials: noop },
-            settingsWindowHelper: { preloadWindow: () => { preloaded++; } },
             createWindow: () => { created++; mainWindow = {}; visible = true; },
             showTray: () => trayMenu.showTray(),
             getIntelligenceManager: () => ({ recoverUnprocessedMeetings: async () => {} }),
@@ -125,7 +123,6 @@ for (const os of ['darwin', 'win32', 'linux']) {
 
         await initializeApp();
         t.equal(created, 1, 'startup creates the window');
-        t.equal(preloaded, 1, 'Settings is still preloaded');
         t.equal(registered, 1, 'global shortcuts are still registered');
         t.same(names, ['Pika'], 'the name is set even with stored protection on');
         t.same(tray, ['show'], 'the tray is shown once even with stored protection on');

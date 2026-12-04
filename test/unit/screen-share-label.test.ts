@@ -11,7 +11,7 @@ import { mockRequire } from '../../node_modules/@tapjs/mock/dist/esm/mock-requir
 
 const label = 'Hide from screen share';
 const description = "Asks macOS and Windows to keep Pika's windows out of screen sharing and recording. Not guaranteed: macOS apps that record with ScreenCaptureKit can still capture them. Not supported on Linux.";
-type Page = 'SettingsOverlay' | 'Launcher' | 'SettingsPopup';
+type Page = 'SettingsWindow' | 'Launcher';
 type Element = React.ReactElement<Record<string, unknown> & { children?: React.ReactNode }>;
 
 function elements(tree: React.ReactNode): Element[] {
@@ -80,7 +80,7 @@ function host(page: Page, initial: boolean, theme: 'light' | 'dark') {
     }) as { default: (props: object) => React.ReactNode };
     const draw = () => {
         stateIndex = 0;
-        return Component({ isOpen: true, initialTab: 'general', onClose: noop, onStartMeeting: noop, onOpenSettings: noop });
+        return Component({ initialSection: 'general', onStartMeeting: noop, onOpenSettings: noop });
     };
     return {
         calls, draw,
@@ -91,7 +91,7 @@ function host(page: Page, initial: boolean, theme: 'light' | 'dark') {
     };
 }
 
-for (const page of ['SettingsOverlay', 'Launcher', 'SettingsPopup'] as const) {
+for (const page of ['SettingsWindow', 'Launcher'] as const) {
     for (const theme of ['dark', 'light'] as const) {
         t.test(`${page}, ${theme}: ${page === 'Launcher' ? 'no screen-share switch' : 'honest screen-share label and accessible two-way toggle'}`, async t => {
             const initial = theme === 'light';
@@ -107,7 +107,7 @@ for (const page of ['SettingsOverlay', 'Launcher', 'SettingsPopup'] as const) {
                 return;
             }
             t.match(text, label);
-            if (page === 'SettingsOverlay') {
+            if (page === 'SettingsWindow') {
                 t.match(text, description, 'Settings explains the request and its limits');
                 t.match(text, 'ScreenCaptureKit');
                 t.match(text, 'Linux');

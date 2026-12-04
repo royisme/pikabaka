@@ -45,8 +45,6 @@ const api = {
   getPermissionStatus: () => ipcRenderer.invoke("get-permission-status"),
   openPrivacySettings: (type) => ipcRenderer.invoke("open-privacy-settings", type),
 
-  onSettingsVisibilityChange: (callback) => on("settings-visibility-changed", callback),
-
   onToggleExpand: (callback) => on("toggle-expand", callback),
   selectServiceAccount: () => ipcRenderer.invoke("select-service-account"),
   getStoredCredentials: () => ipcRenderer.invoke("get-stored-credentials"),
@@ -166,6 +164,7 @@ const api = {
 
   // Window Mode
   setWindowMode: (mode, inactive) => ipcRenderer.invoke("set-window-mode", mode, inactive),
+  showLauncherAlongside: () => ipcRenderer.invoke("show-launcher-alongside"),
 
   // Intelligence Mode Events
   onIntelligenceAssistUpdate: (callback) => on("intelligence-assist-update", callback),
@@ -194,7 +193,6 @@ const api = {
   toggleModelSelector: (coords) => ipcRenderer.invoke('toggle-model-selector', coords),
 
   // Settings Window
-  toggleSettingsWindow: (coords) => ipcRenderer.invoke('toggle-settings-window', coords),
   openSettingsSection: (section) => ipcRenderer.invoke('open-settings-section', section),
   onOpenSettingsSection: (callback) => on('open-settings-section', callback),
   onMenuMeetingCommand: (callback) => on('menu-meeting-command', callback),

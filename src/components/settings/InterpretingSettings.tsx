@@ -107,10 +107,10 @@ const InterpretingSettings = () => {
                             <button type="button" disabled={!keyDraft.trim() || saveKey.isPending} onClick={() => saveKey.mutate()} className={primaryButton}>Save</button>
                         </div>
                     ) : keySaved ? (
-                        <p className="text-[11px] text-text-tertiary">Uses the ElevenLabs key from Provider setup.</p>
+                        <p className="text-[11px] text-text-tertiary">Uses the ElevenLabs key from Connections.</p>
                     ) : (
                         <button type="button" onClick={() => void window.electronAPI.openSettingsSection('providers')} className="text-xs text-primary hover:underline text-left">
-                            No ElevenLabs key saved. Add one in Provider setup.
+                            No ElevenLabs key saved. Add one in Connections.
                         </button>
                     )}
                 </div>
