@@ -2,9 +2,9 @@ import axios from 'axios';
 
 export interface SttModel { id: string; label: string }
 
-export type SttModelProvider = 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'soniox' | 'gemini';
+export type SttModelProvider = 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'soniox' | 'gemini' | 'google';
 
-export const STT_MODEL_PROVIDERS: SttModelProvider[] = ['deepgram', 'groq', 'openai', 'elevenlabs', 'soniox', 'gemini'];
+export const STT_MODEL_PROVIDERS: SttModelProvider[] = ['deepgram', 'groq', 'openai', 'elevenlabs', 'soniox', 'gemini', 'google'];
 
 // "Fetch models" for speech recognition: what the service itself says it offers. Lists are for
 // choosing from; a model can also be typed. Errors carry a short reason only, never a body or key.
@@ -15,6 +15,8 @@ const only = (ids: unknown[], keep: (id: string) => boolean): SttModel[] =>
     [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== '' && keep(id)))].sort().map(id => ({ id, label: id }));
 
 export async function fetchSttModels(provider: SttModelProvider, apiKey: string): Promise<SttModel[]> {
+    // Google Cloud signs in with a service-account file, not a key, and has no list to ask for; an id can also be typed.
+    if (provider === 'google') return [{ id: 'latest_long', label: 'latest_long' }];
     const key = apiKey.trim();
     if (!key) throw new Error('Save or type the API key first');
     try {
@@ -30,8 +32,9 @@ export async function fetchSttModels(provider: SttModelProvider, apiKey: string)
         }
         // Live transcription is one model family; an id can also be typed.
         if (provider === 'gemini') return [{ id: 'gemini-3.5-transcribe-live', label: 'gemini-3.5-transcribe-live' }];
-        // /v1/models lists text-to-speech models only; the realtime recognizer accepts this one id.
-        if (provider === 'elevenlabs') return [{ id: 'scribe_v2_realtime', label: 'scribe_v2_realtime' }];
+        // /v1/models lists text-to-speech models only; these are the realtime recognizer's ids in the ElevenLabs
+        // models page. Another id can be typed.
+        if (provider === 'elevenlabs') return ['scribe_v2_realtime', 'scribe_v3_live'].map(id => ({ id, label: id }));
         const response = await axios.get('https://api.soniox.com/v1/models', { headers: { Authorization: `Bearer ${key}` }, timeout: TIMEOUT_MS });
         const list = Array.isArray(response.data) ? response.data : response.data?.models ?? response.data?.data ?? [];
         return only(list.map((m: { id?: string; name?: string }) => m.id ?? m.name), id => /stt|rt|transcri/i.test(id));

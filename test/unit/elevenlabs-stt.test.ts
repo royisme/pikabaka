@@ -4,8 +4,32 @@ import { mockRequire } from '../../node_modules/@tapjs/mock/dist/esm/mock-requir
 import path from 'node:path';
 import { fetchSttModels } from '../../electron/utils/sttModels';
 
-t.test('the ElevenLabs model list is the one realtime model, without asking the service', async t => {
-    t.same(await fetchSttModels('elevenlabs', 'invented-key'), [{ id: 'scribe_v2_realtime', label: 'scribe_v2_realtime' }]);
+t.test('the ElevenLabs model list is its realtime models, without asking the service', async t => {
+    t.same(await fetchSttModels('elevenlabs', 'invented-key'), [
+        { id: 'scribe_v2_realtime', label: 'scribe_v2_realtime' },
+        { id: 'scribe_v3_live', label: 'scribe_v3_live' },
+    ]);
+});
+
+t.test('a typed ElevenLabs model reaches the connection; an empty one keeps the default', async t => {
+    const urls: string[] = [];
+    class FakeSocket extends EventEmitter {
+        static OPEN = 1;
+        readyState = 0;
+        constructor(url: string) { super(); urls.push(url); }
+        close() {}
+    }
+    const { ElevenLabsStreamingSTT } = mockRequire(path.resolve('electron/audio/ElevenLabsStreamingSTT.ts'), {
+        ws: { __esModule: true, default: FakeSocket, WebSocket: FakeSocket },
+    }) as { ElevenLabsStreamingSTT: new (key: string) => { setModel(model: string): void; start(): void; stop(): void } };
+    for (const model of ['', ' invented-scribe-id ']) {
+        const stt = new ElevenLabsStreamingSTT('invented-key');
+        stt.setModel(model);
+        stt.start();
+        stt.stop();
+    }
+    t.match(urls[0], '?model_id=scribe_v2_realtime&');
+    t.match(urls[1], '?model_id=invented-scribe-id&');
 });
 
 t.test('the ElevenLabs connection asks for automatic commits, so lines become final', async t => {
