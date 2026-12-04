@@ -45,10 +45,6 @@ const SplitterShell: React.FC<SplitterShellProps> = ({
             className={`relative w-full flex-1 min-h-0 border rounded-[24px] overflow-hidden flex flex-col draggable-area overlay-shell-surface ${overlayPanelClass}`}
             style={appearance.shellStyle}
         >
-            {/* The window's drag handle: the top bar is mostly buttons, which cannot drag, so this strip is always free. */}
-            <div aria-hidden="true" className="flex h-3 shrink-0 items-center justify-center overlay-text-muted">
-                <span className="h-1 w-9 rounded-full bg-current opacity-40" />
-            </div>
             {topBar}
             <div ref={zonesRef} className="flex-1 min-h-0 flex flex-col">
                 <section
