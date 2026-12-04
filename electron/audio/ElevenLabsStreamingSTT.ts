@@ -178,6 +178,9 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
                     ws.send(JSON.stringify({
                         message_type: 'input_audio_chunk',
                         audio_base_64: base64,
+                        // Both are required by the API schema; scribe_v2_realtime let them be absent.
+                        commit: false,
+                        sample_rate: this.targetSampleRate,
                     }));
                 }
             }
@@ -193,7 +196,7 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
         
 
         // raw WebSocket URL with parameters
-        let url = `${ELEVENLABS_WS_URL}?model_id=${encodeURIComponent(this.model)}&include_timestamps=true&sample_rate=${this.targetSampleRate}` +
+        let url = `${ELEVENLABS_WS_URL}?model_id=${encodeURIComponent(this.model)}&audio_format=pcm_${this.targetSampleRate}` +
             // The default is manual commit and nothing here sends one, so no line was ever final.
             `&commit_strategy=vad&vad_silence_threshold_secs=0.8`;
         
