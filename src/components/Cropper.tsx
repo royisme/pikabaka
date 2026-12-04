@@ -222,7 +222,7 @@ const Cropper: React.FC = () => {
 
                         <div className="flex items-center gap-1.5">
                             <span
-                                className="text-[10px] font-medium uppercase tracking-wider"
+                                className="text-[11px] font-medium uppercase tracking-wider"
                                 style={{
                                     color: isLightTheme
                                         ? 'rgba(0, 0, 0, 0.5)'
@@ -232,7 +232,7 @@ const Cropper: React.FC = () => {
                                 ESC
                             </span>
                             <span
-                                className="text-[10px]"
+                                className="text-[11px]"
                                 style={{
                                     color: isLightTheme
                                         ? 'rgba(0, 0, 0, 0.4)'

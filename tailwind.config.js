@@ -84,11 +84,7 @@ module.exports = {
       },
       fontFamily: {
         sans: systemFont,
-        display: systemFont,
         mono: ['ui-monospace', '"SF Mono"', 'Menlo', 'Consolas', 'monospace'],
-        // Legacy names still used by components; they resolve to the system font.
-        celeb: systemFont,
-        'celeb-light': systemFont
       },
       spacing: {
         '3.5': '0.9rem',
