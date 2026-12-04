@@ -9,7 +9,7 @@ pnpm is the only package manager (`.npmrc`: `node-linker=hoisted`). CI uses Node
 - `pnpm run build:web:raw`: `tsc` then `vite build`.
 - `pnpm run build:electron:raw`: `tsc -p electron/tsconfig.json`.
 - `pnpm run build:native:raw`: builds the Rust module.
-- `pnpm run app:build` / `dist`, `app:notarize`, `release`: packaging, signing and release. Owner-run; see `RULES.md`.
+- `pnpm run app:build` / `dist`, `app:notarize`: packaging, signing and notarization. The agent runs them when the owner asks for a build. `release`: only when the owner asks for that release; see `RULES.md`.
 
 The scripts without `:raw` run `verify` (lint plus test) first.
 
