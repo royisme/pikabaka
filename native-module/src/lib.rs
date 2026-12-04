@@ -14,7 +14,6 @@ use ringbuf::traits::Consumer;
 
 pub mod audio_config;
 mod echo_cancellation;
-pub mod license;
 pub mod microphone;
 pub mod silence_suppression;
 pub mod speaker;
