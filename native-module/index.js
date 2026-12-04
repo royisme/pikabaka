@@ -578,7 +578,5 @@ if (!nativeBinding) {
 module.exports = nativeBinding
 module.exports.MicrophoneCapture = nativeBinding.MicrophoneCapture
 module.exports.SystemAudioCapture = nativeBinding.SystemAudioCapture
-module.exports.getHardwareId = nativeBinding.getHardwareId
 module.exports.getInputDevices = nativeBinding.getInputDevices
 module.exports.getOutputDevices = nativeBinding.getOutputDevices
-module.exports.verifyGumroadKey = nativeBinding.verifyGumroadKey

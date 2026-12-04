@@ -5,7 +5,7 @@ export type { AudioDeviceInfo } from '../../native-module/index';
 /** The module shape is the NAPI-RS generated declaration. */
 export type NativeModule = typeof import('../../native-module/index');
 
-const REQUIRED_METHODS = ['getHardwareId', 'verifyGumroadKey', 'getInputDevices', 'getOutputDevices'];
+const REQUIRED_METHODS = ['getInputDevices', 'getOutputDevices'];
 const REQUIRED_CONSTRUCTORS = ['SystemAudioCapture', 'MicrophoneCapture'];
 
 /**
