@@ -28,6 +28,12 @@ export class GoogleSTT extends EventEmitter {
     private audioChannelCount = 1; // Default to Mono
     private languageCode = 'en-US';
     private alternativeLanguageCodes: string[] = ['en-IN', 'en-GB']; // Default fallbacks
+    /** The Google Cloud model; an empty value keeps the default. */
+    private model = 'latest_long';
+
+    public setModel(model: string): void {
+        if (model.trim()) this.model = model.trim();
+    }
 
     constructor() {
         super();
@@ -256,7 +262,7 @@ export class GoogleSTT extends EventEmitter {
                     audioChannelCount: this.audioChannelCount,
                     languageCode: this.languageCode,
                     enableAutomaticPunctuation: true,
-                    model: 'latest_long',
+                    model: this.model,
                     useEnhanced: true,
                     alternativeLanguageCodes: this.alternativeLanguageCodes,
                 },

@@ -502,7 +502,7 @@ export function renderAudioSettings(
                                     { id: 'groq', label: 'Groq Whisper', badge: speechCredentials?.hasSttGroqKey ? 'Saved' : null, recommended: true, desc: 'Ultra-fast REST transcription', icon: <Mic size={14} /> },
                                     { id: 'openai', label: 'OpenAI', badge: speechCredentials?.hasSttOpenaiKey ? 'Saved' : null, desc: 'Streaming transcription with REST fallback', icon: <Mic size={14} /> },
                                     { id: 'deepgram', label: 'Deepgram', badge: speechCredentials?.hasDeepgramKey ? 'Saved' : null, recommended: true, desc: 'Streaming transcription with a configurable model', icon: <Mic size={14} /> },
-                                    { id: 'elevenlabs', label: 'ElevenLabs Scribe', badge: speechCredentials?.hasElevenLabsKey ? 'Saved' : null, desc: 'Scribe v2 Realtime API', icon: <Mic size={14} /> },
+                                    { id: 'elevenlabs', label: 'ElevenLabs Scribe', badge: speechCredentials?.hasElevenLabsKey ? 'Saved' : null, desc: 'Scribe Realtime API with a configurable model', icon: <Mic size={14} /> },
                                     { id: 'azure', label: 'Azure Speech', badge: speechCredentials?.hasAzureKey ? 'Saved' : null, desc: 'Microsoft Cognitive Services STT', icon: <Mic size={14} /> },
                                     { id: 'ibmwatson', label: 'IBM Watson', badge: speechCredentials?.hasIbmWatsonKey ? 'Saved' : null, desc: 'IBM Watson cloud STT service', icon: <Mic size={14} /> },
                                     { id: 'soniox', label: 'Soniox', badge: speechCredentials?.hasSonioxKey ? 'Saved' : null, recommended: true, desc: '60+ languages, multilingual, domain context', icon: <Mic size={14} /> },

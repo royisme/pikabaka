@@ -10,6 +10,7 @@ export const STT_MODEL_DEFAULTS: Record<string, string> = {
     elevenlabs: 'scribe_v2_realtime',
     soniox: 'stt-rt-v4',
     gemini: 'gemini-3.5-transcribe-live',
+    google: 'latest_long',
 };
 
 interface SttModelPickerProps {

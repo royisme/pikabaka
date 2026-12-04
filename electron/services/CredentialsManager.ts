@@ -53,7 +53,7 @@ export interface StoredCredentials extends InterpretingCredentials {
     sttProvider?: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini';
     groqSttApiKey?: string;
     groqSttModel?: string;
-    /** The model chosen for each speech service (deepgram, openai, elevenlabs, soniox); empty means its default. */
+    /** The model chosen for each speech service (every service with a model except Groq, which has groqSttModel); empty means its default. */
     sttModels?: Record<string, string>;
     openAiSttApiKey?: string;
     deepgramApiKey?: string;
