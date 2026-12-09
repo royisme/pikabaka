@@ -83,7 +83,7 @@ t.test('order: status, Translate, languages, then microphone, More, Hide, Stop l
 
 t.test('a recorded meeting shows a red light before the microphone, with no words; otherwise none', async (t) => {
   const html = bar({ recording: true });
-  t.match(html, /<span role="img" aria-label="Recording meeting audio" title="Recording meeting audio" data-recording="true" class="[^"]*bg-state-danger[^"]*"><\/span>/);
+  t.match(html, /<span role="img" aria-label="Recording meeting audio" title="Recording meeting audio" data-recording="true" class="no-drag [^"]*bg-state-danger[^"]*"><\/span>/, 'no-drag, so its tooltip shows in the drag region');
   t.ok(html.indexOf('data-recording') < html.indexOf('aria-label="Mute microphone"'));
   t.notMatch(bar(), /data-recording/);
 });

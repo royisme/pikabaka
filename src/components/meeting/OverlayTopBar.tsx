@@ -204,7 +204,7 @@ const OverlayTopBar: React.FC<OverlayTopBarProps> = ({
 
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
                 {recording && (
-                    <span role="img" aria-label="Recording meeting audio" title="Recording meeting audio" data-recording="true" className="mx-1 h-2 w-2 shrink-0 rounded-full bg-state-danger" />
+                    <span role="img" aria-label="Recording meeting audio" title="Recording meeting audio" data-recording="true" className="no-drag mx-1 h-2 w-2 shrink-0 rounded-full bg-state-danger" />
                 )}
                 {talk && onToggleTalk && (
                     <button
