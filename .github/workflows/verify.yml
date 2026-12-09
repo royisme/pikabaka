@@ -6,8 +6,8 @@ on:
 
 jobs:
   typecheck-lint-test:
-    # macOS like the build smoke: the install rebuilds native modules for Electron and the tests load some of them.
-    runs-on: macos-latest
+    # Linux: macOS runners often waited in the queue until the job was cancelled; the macOS build is the build smoke's job.
+    runs-on: ubuntu-latest
     strategy:
       matrix:
         # The oldest Node the project supports (better-sqlite3 needs 22.12) and the newest.
