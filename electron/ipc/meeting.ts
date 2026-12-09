@@ -4,6 +4,9 @@ import { DatabaseManager } from "../db/DatabaseManager"
 import type { MeetingStartMetadata, MeetingSummaryUpdates } from "../db/types"
 import { safeHandle } from "./safeHandle"
 import { refreshCommittedMeetingSummary } from "../rag/meetingSummaryIndex"
+import { SettingsManager } from "../services/SettingsManager"
+import { deleteRecording, recordingsFolder, stopRecording } from "../lib/meeting-recording"
+import fs from "node:fs"
 
 export function registerMeetingHandlers(appState: AppState): void {
   // ==========================================
@@ -58,7 +61,32 @@ export function registerMeetingHandlers(appState: AppState): void {
       // A search-index cleanup failure (for example sqlite-vec not loaded) must not keep the user from deleting the meeting.
       console.warn('[Meeting] Could not clear the search index for a deleted meeting:', error instanceof Error ? error.message : error);
     }
+    if (id === appState.getCurrentMeetingId()) {
+      stopRecording(appState.meetingRecording); // the live meeting is deleted: stop recording it
+      appState.meetingRecording = null;
+    }
+    try {
+      deleteRecording(id);
+    } catch (error) {
+      // A file held open elsewhere (Windows) must not keep the user from deleting the meeting.
+      console.warn('[Meeting] Could not delete the meeting recording:', error instanceof Error ? error.message : error);
+    }
     return DatabaseManager.getInstance().deleteMeeting(id);
+  });
+
+  // Recording meeting audio for replay; a meeting reads the setting when it starts.
+  safeHandle("get-record-meeting-audio", () => SettingsManager.getInstance().get('recordMeetingAudio') ?? false);
+
+  safeHandle("set-record-meeting-audio", (_, on: boolean) => {
+    SettingsManager.getInstance().set('recordMeetingAudio', on === true);
+    return { success: true };
+  });
+
+  safeHandle("show-recordings", async () => {
+    const folder = recordingsFolder();
+    fs.mkdirSync(folder, { recursive: true });
+    const error = await shell.openPath(folder);
+    return error ? { success: false, error } : { success: true };
   });
 
   safeHandle("seed-demo", async () => {

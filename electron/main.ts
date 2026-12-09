@@ -93,6 +93,7 @@ import { createKnowledgeOrchestrator } from "./knowledge/wiring"
 import { KnowledgeOrchestrator as KnowledgeOrchestratorClass } from './knowledge/KnowledgeOrchestrator';
 
 import { SettingsManager } from "./services/SettingsManager"
+import { deleteRecording, startRecording, stopRecording, type MeetingRecording } from "./lib/meeting-recording"
 import { setVerboseLoggingFlag } from "./lib/verboseLog"
 
 export class AppState {
@@ -120,6 +121,8 @@ export class AppState {
   public microphoneMuted: boolean = false;
   /** Meetings open the microphone. Follows the saved setting, except that a running meeting keeps the value it started with; off means only system audio is transcribed. */
   public microphoneOn: boolean = true;
+  /** The running meeting's audio files, when Settings asks for them. */
+  public meetingRecording: MeetingRecording | null = null;
   private endingMeeting: Promise<void> | undefined;
   private _isQuitting: boolean = false;
   public _verboseLogging: boolean = false;
@@ -424,10 +427,20 @@ export class AppState {
     }
     // The meeting row exists before any audio, so each assembled line is saved as it happens.
     this.currentMeetingId = this.intelligenceManager.startMeeting(metadata);
+    stopRecording(this.meetingRecording); // a meeting started over another one never writes into its files
+    this.meetingRecording = null;
     if (this.currentMeetingId) {
       this.ragManager?.startLiveIndexing(this.currentMeetingId);
       void this.getMeetingAgent().open(this.currentMeetingId).catch(error => reportAgentError(error));
       void refreshGate();
+      if (SettingsManager.getInstance().get('recordMeetingAudio')) {
+        const startMs = DatabaseManager.getInstance().getMeetingDetails(this.currentMeetingId)?.startTimeMs ?? Date.now();
+        try {
+          this.meetingRecording = startRecording(this.currentMeetingId, startMs, this.microphoneOn);
+        } catch (error) {
+          console.error('[Main] Could not start the meeting recording:', error instanceof Error ? error.message : error);
+        }
+      }
     }
 
     // Emit session reset to clear UI state immediately
@@ -516,6 +529,8 @@ export class AppState {
     this.googleSTT?.stop();
     this.microphoneCapture?.stop();
     this.googleSTT_User?.stop();
+    stopRecording(this.meetingRecording);
+    this.meetingRecording = null;
     this.resetBufferedTranscriptTurns();
     this.lastSystemAudioChunkAt = null;
     this.lastThemTranscriptAt = null;
@@ -547,6 +562,7 @@ export class AppState {
     const meetingId = await this.intelligenceManager.stopMeeting(stoppedAtMs);
     this.currentMeetingId = null;
     if (agentMeetingId && !meetingId) {
+      deleteRecording(agentMeetingId); // too short to keep: its audio goes with the record
       await this.getMeetingAgent().deleteStore(agentMeetingId).catch(error => reportAgentError(error, agentMeetingId));
     }
 

@@ -4,6 +4,7 @@ import { KeybindManager } from "../services/KeybindManager"
 import { OllamaManager } from "../services/OllamaManager"
 import { AppState } from "../main"
 import { reportAgentError } from '../agent/MeetingAgent'
+import { stopRecording } from './meeting-recording'
 
 export async function initializeApp() {
   // 1. Enforce single instance — prevent duplicate dock icons from leftover processes.
@@ -112,6 +113,8 @@ export async function initializeApp() {
     appState.setQuitting(true);
     void appState.getMeetingAgent().stopAll(2000).finally(() => {
       try {
+        stopRecording(appState.meetingRecording); // quitting mid-meeting keeps the recording to the last second
+        appState.meetingRecording = null;
         // Dispose the capture listeners before scrubbing credentials.
         appState.cropperWindowHelper?.dispose();
         OllamaManager.getInstance().stop();

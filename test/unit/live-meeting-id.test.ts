@@ -314,6 +314,7 @@ function mainClass(t: Test, getMeetingDetails: (id: string) => unknown = () => u
         [file('db/DatabaseManager')]: { DatabaseManager: { getInstance: () => ({ getMeetingDetails }) } },
         [file('lib/audio-pipeline')]: audioPipeline,
         [file('services/SettingsManager')]: { SettingsManager: { getInstance: () => ({ get: () => undefined }) } },
+        [file('lib/meeting-recording')]: { deleteRecording: () => {}, startRecording: () => null, stopRecording: () => {} },
         [file('lib/logging')]: { setupConsoleOverrides: () => {}, ensureMacMicrophoneAccess: async () => true },
         [file('lib/lifecycle')]: { initializeApp: async () => {} },
         [file('agent/instance')]: { refreshGate: async () => {}, getGate: () => ({ stop: () => {} }) },

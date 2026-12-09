@@ -198,6 +198,9 @@ export interface ElectronAPI {
   updateMeetingTitle: (id: string, title: string) => Promise<boolean>
   updateMeetingSummary: (id: string, updates: MeetingSummaryUpdates) => Promise<boolean>
   deleteMeeting: (id: string) => Promise<boolean>
+  getRecordMeetingAudio: () => Promise<boolean>
+  setRecordMeetingAudio: (on: boolean) => Promise<{ success: boolean }>
+  showRecordings: () => Promise<{ success: boolean; error?: string }>
   setWindowMode: (mode: 'launcher' | 'overlay', inactive?: boolean) => Promise<void>
   showLauncherAlongside: () => Promise<{ success: boolean }>
 

@@ -355,15 +355,17 @@ for (const native of [true, false]) {
                     };
                     const { registerMeetingHandlers } = mockRequire(file('ipc/meeting'), {
                         electron: {}, [file('main')]: {},
+                        [file('lib/meeting-recording')]: { deleteRecording: () => { order.push('recording'); } },
                         [file('db/DatabaseManager')]: { DatabaseManager: { getInstance: () => f.databaseManager } },
                         [file('ipc/safeHandle')]: { safeHandle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) => handlers.set(channel, handler) },
                     }) as typeof import('../../electron/ipc/meeting');
                     registerMeetingHandlers({
                         getMeetingAgent: () => ({ deleteStore: async () => { order.push('agent'); } }),
+                        getCurrentMeetingId: () => null,
                         getRAGManager: () => f.manager,
                     } as unknown as Parameters<typeof registerMeetingHandlers>[0]);
                     t.equal(await handlers.get('delete-meeting')!(null, 'meeting-a'), true);
-                    t.same(order, ['agent', 'record']);
+                    t.same(order, ['agent', 'recording', 'record']);
                     break;
                 }
             }
@@ -483,11 +485,13 @@ t.test('a search-index cleanup failure does not stop a meeting from being delete
     const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>();
     const { registerMeetingHandlers } = mockRequire(file('ipc/meeting'), {
         electron: {}, [file('main')]: {},
+        [file('lib/meeting-recording')]: { deleteRecording: () => {} },
         [file('db/DatabaseManager')]: { DatabaseManager: { getInstance: () => f.databaseManager } },
         [file('ipc/safeHandle')]: { safeHandle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) => handlers.set(channel, handler) },
     }) as typeof import('../../electron/ipc/meeting');
     registerMeetingHandlers({
         getMeetingAgent: () => ({ deleteStore: async () => {} }),
+        getCurrentMeetingId: () => null,
         getRAGManager: () => ({ deleteMeetingData: () => { throw new Error('no such module: vec0'); } }),
     } as unknown as Parameters<typeof registerMeetingHandlers>[0]);
     t.equal(await handlers.get('delete-meeting')!(null, 'meeting-a'), true);

@@ -18,6 +18,7 @@ import axios from 'axios';
 import FormData from 'form-data';
 import { RECOGNITION_LANGUAGES } from '../config/languages';
 import { normalizeLanguageToIso639 } from '../transcript/translationExecutor';
+import { downsamplePcm16 } from './pcm';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -750,13 +751,7 @@ export class OpenAIStreamingSTT extends EventEmitter {
             return Buffer.from(monoS16.buffer);
         }
 
-        const factor       = this.inputSampleRate / targetRate;
-        const outputLength = Math.floor(monoS16.length / factor);
-        const outputS16    = new Int16Array(outputLength);
-        for (let i = 0; i < outputLength; i++) {
-            outputS16[i] = monoS16[Math.floor(i * factor)];
-        }
-        return Buffer.from(outputS16.buffer);
+        return Buffer.from(downsamplePcm16(monoS16, this.inputSampleRate, targetRate).buffer);
     }
 
     private _isSilent(pcm: Buffer): boolean {
