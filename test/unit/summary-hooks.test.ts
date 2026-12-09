@@ -146,7 +146,7 @@ async function setup(t: Test) {
         const state = Object.create(StateClass.prototype) as AppState;
         Reflect.set(state, 'ragManager', manager);
         Reflect.set(state, 'intelligenceManager', { stopMeeting: async () => id, cancelGeneration: () => {} });
-        for (const name of ['broadcastMeetingState', 'resetBufferedTranscriptTurns']) Reflect.set(state, name, () => {});
+        for (const name of ['broadcastMeetingState', 'resetBufferedTranscriptTurns', 'setMicrophoneOn']) Reflect.set(state, name, () => {});
         Reflect.set(state, 'interpreting', { reset: () => {} });
         return state;
     };

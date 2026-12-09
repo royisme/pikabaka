@@ -34,7 +34,7 @@ t.test('auto asks the local server for auto by name, one JSON body, the 2B model
     const events = await upload(stt);
     t.equal(posts.length, 1);
     t.equal(posts[0].url, 'http://127.0.0.1:8000/v1/audio/transcriptions');
-    t.match(posts[0].body, new RegExp(`name="model"\r\n\r\n${LOCAL_STT_MODEL}\r\n`));
+    t.ok(posts[0].body.includes(`name="model"\r\n\r\n${LOCAL_STT_MODEL}\r\n`), 'the model path is sent as written');
     t.match(posts[0].body, /name="language"\r\n\r\nauto\r\n/, 'the model would otherwise assume English');
     t.match(posts[0].body, /name="response_format"\r\n\r\nverbose_json\r\n/);
     t.notOk(posts[0].headers.Authorization, 'no key is sent');

@@ -62,7 +62,7 @@ t.test('ending a meeting cancels the engine before it waits for the agent', asyn
         stop: async () => { order.push('agent-stop'); await agentStop.promise; },
         deleteStore: async () => {},
     }));
-    for (const name of ['setOverlayMousePassthrough', 'resetBufferedTranscriptTurns', 'broadcastMeetingState']) {
+    for (const name of ['setOverlayMousePassthrough', 'resetBufferedTranscriptTurns', 'broadcastMeetingState', 'setMicrophoneOn']) {
         Reflect.set(state, name, () => {});
     }
     Reflect.set(state, 'interpreting', { reset: () => {} });

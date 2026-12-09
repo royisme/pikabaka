@@ -496,7 +496,7 @@ export class AppState {
     console.log('[Main] Ending Meeting...');
     const stoppedAtMs = Date.now();
     this.isMeetingActive = false; // Block new data immediately
-    this.microphoneOn = SettingsManager.getInstance().get('transcribeMicrophone') ?? true; // a change made during the meeting applies now
+    this.setMicrophoneOn(SettingsManager.getInstance().get('transcribeMicrophone') ?? true); // a change made during the meeting applies now
     this.interpreting.reset(); // No window survives the meeting; nothing more is spoken
     console.log(audioStats.summary());
     console.log(sendLag.summary());
