@@ -103,6 +103,11 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
     } else {
       throw new Error('OpenAI is not configured: add its key in Connections.');
     }
+  } else if (sttProvider === 'local') {
+    const host = CredentialsManager.getInstance().getLocalSttHost()?.trim();
+    if (!host) throw new Error('The local speech server is not configured: add its address in Connections.');
+    console.log(`[Main] Using RestSTT (local) for ${speaker}`);
+    stt = new RestSTT('local', '', undefined, host);
   } else if (sttProvider === 'groq' || sttProvider === 'azure' || sttProvider === 'ibmwatson') {
     let apiKey: string | undefined;
     let region: string | undefined;

@@ -27,6 +27,7 @@ const SPEECH_SERVICE_NOTES: Record<string, { desc: string; recommended?: boolean
     ibmwatson: { desc: 'IBM Watson cloud STT service' },
     soniox: { desc: '60+ languages, multilingual, domain context', recommended: true },
     gemini: { desc: 'Streaming transcription with your Gemini API key', recommended: true },
+    local: { desc: 'Cohere Transcribe on your own server; each pause sends a finished line, no live words' },
 };
 
 // One native select for a device, language or region. A value that is not among the options (nothing held yet,
@@ -185,7 +186,7 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
     const useExperimentalSck = storedSck === 'true';
 
     // STT Provider settings
-    const [sttProvider, setSttProvider] = useState<'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini'>('google');
+    const [sttProvider, setSttProvider] = useState<'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local'>('google');
     const { data: speechCredentials, error: speechCredentialsError } = useQuery({ queryKey: ['speech-credentials'], queryFn: () => window.electronAPI.getStoredCredentials(), enabled: isOpen && !!window.electronAPI?.getStoredCredentials });
     const configuredSpeechServices = speechServices.filter(service => speechCredentials && service.configured(speechCredentials));
     const speechServiceConfigured = configuredSpeechServices.some(service => service.id === sttProvider);
@@ -271,7 +272,7 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
         }
     };
 
-    const handleSttProviderChange = async (provider: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini') => {
+    const handleSttProviderChange = async (provider: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local') => {
         setSttProvider(provider);
         setIsSttDropdownOpen(false);
         setSpeechResult(null);

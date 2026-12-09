@@ -29,6 +29,7 @@ function pipeline(service: string | undefined, credential?: string) {
         getSttModel: () => 'invented-model', getGroqSttModel: () => 'invented-groq-model',
         getAzureRegion: () => 'westeurope', getIbmWatsonRegion: () => 'us-south',
         getGoogleServiceAccountPath: () => credential,
+        getLocalSttHost: () => credential,
         ...Object.fromEntries(services.map(([, , getter]) => [getter, () => credential])),
     };
     const modules = ['GoogleSTT', 'RestSTT', 'DeepgramStreamingSTT', 'SonioxStreamingSTT', 'ElevenLabsStreamingSTT', 'OpenAIStreamingSTT', 'SystemAudioCapture', 'MicrophoneCapture'];
@@ -83,6 +84,22 @@ for (const [id, name, , provider] of services) {
         t.end();
     });
 }
+
+t.test('the local server: no address refuses it; an address constructs RestSTT with no key', t => {
+    for (const host of [undefined, '', '   ']) {
+        const f = pipeline('local', host);
+        t.throws(() => f.audio.createSTTProvider({} as AppState, 'them'), {
+            message: 'The local speech server is not configured: add its address in Connections.',
+        });
+        t.same(f.constructed, []);
+    }
+    const f = pipeline('local', ' http://127.0.0.1:8000 ');
+    const yours = f.audio.createSTTProvider({} as AppState, 'user');
+    t.same(f.constructed, ['RestSTT']);
+    t.same(f.argumentsByProvider, [['local', '', undefined, 'http://127.0.0.1:8000']]);
+    t.equal(Reflect.get(yours, 'language'), 'japanese');
+    t.end();
+});
 
 t.test('Google, explicit or legacy default, requires the saved service-account file', t => {
     for (const selected of ['google', undefined]) {

@@ -403,6 +403,7 @@ export function registerCoreHandlers(appState: AppState): void {
         hasFishAudioKey: hasKey(creds.fishAudioApiKey),
         hasAzureKey: hasKey(creds.azureApiKey),
         azureRegion: creds.azureRegion || 'eastus',
+        localSttHost: creds.localSttHost || '',
         hasIbmWatsonKey: hasKey(creds.ibmWatsonApiKey),
         ibmWatsonRegion: creds.ibmWatsonRegion || 'us-south',
         hasSonioxKey: hasKey(creds.sonioxApiKey),
@@ -424,7 +425,7 @@ export function registerCoreHandlers(appState: AppState): void {
         claudePreferredModel: creds.claudePreferredModel || undefined,
       };
     } catch (error: unknown) {
-      return { storage: { mode: 'locked', reason: 'Credential storage status could not be read. Restart Pika and try again.' }, hasGeminiKey: false, hasGroqKey: false, hasOpenaiKey: false, hasClaudeKey: false, googleServiceAccountPath: null, sttProvider: 'google', groqSttModel: 'whisper-large-v3-turbo', hasSttGroqKey: false, hasSttOpenaiKey: false, hasDeepgramKey: false, hasElevenLabsKey: false, hasAzureKey: false, azureRegion: 'eastus', hasIbmWatsonKey: false, ibmWatsonRegion: 'us-south', hasSonioxKey: false, hasTavilyKey: false, transcriptTranslationEnabled: false, transcriptTranslationProvider: 'ollama', transcriptTranslationModel: '', transcriptTranslationPrompt: '', transcriptTranslationDisplayMode: 'original', transcriptTranslationSourceLanguage: 'auto', transcriptTranslationTargetLanguage: 'chinese' };
+      return { storage: { mode: 'locked', reason: 'Credential storage status could not be read. Restart Pika and try again.' }, hasGeminiKey: false, hasGroqKey: false, hasOpenaiKey: false, hasClaudeKey: false, googleServiceAccountPath: null, sttProvider: 'google', groqSttModel: 'whisper-large-v3-turbo', hasSttGroqKey: false, hasSttOpenaiKey: false, hasDeepgramKey: false, hasElevenLabsKey: false, hasAzureKey: false, azureRegion: 'eastus', localSttHost: '', hasIbmWatsonKey: false, ibmWatsonRegion: 'us-south', hasSonioxKey: false, hasTavilyKey: false, transcriptTranslationEnabled: false, transcriptTranslationProvider: 'ollama', transcriptTranslationModel: '', transcriptTranslationPrompt: '', transcriptTranslationDisplayMode: 'original', transcriptTranslationSourceLanguage: 'auto', transcriptTranslationTargetLanguage: 'chinese' };
     }
   });
 }
