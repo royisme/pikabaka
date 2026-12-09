@@ -65,12 +65,7 @@ export function registerMeetingHandlers(appState: AppState): void {
       stopRecording(appState.meetingRecording); // the live meeting is deleted: stop recording it
       appState.meetingRecording = null;
     }
-    try {
-      deleteRecording(id);
-    } catch (error) {
-      // A file held open elsewhere (Windows) must not keep the user from deleting the meeting.
-      console.warn('[Meeting] Could not delete the meeting recording:', error instanceof Error ? error.message : error);
-    }
+    deleteRecording(id);
     return DatabaseManager.getInstance().deleteMeeting(id);
   });
 

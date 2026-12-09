@@ -85,6 +85,7 @@ t.test('speech after silence carries 300 ms of dropped audio: it goes over the p
     t.equal(samples.length, 80320, 'the file still ends at the wall clock');
     t.equal(samples[75199], 0);
     t.equal(samples[75200], 700, 'the dropped audio starts 320 ms before the wall clock');
+    recorder.close();
     t.end();
 });
 
@@ -97,6 +98,7 @@ t.test('a capture restart in a meeting is a gap: the next chunk goes at the wall
     now = 4000;
     recorder.write(frame(500), 48000);
     t.equal(samplesOf(file).length, 64000);
+    recorder.close();
     t.end();
 });
 
@@ -111,22 +113,56 @@ t.test('the header follows the data every 5 s, so a crash leaves a playable file
     t.end();
 });
 
-t.test('a write error stops only the recording, and closing after it does not throw', t => {
+t.test('a full disk stops only the recording: the header still gets the audio written, and nothing throws', t => {
     let now = 20;
     const file = path.join(scratch(t), 'them.wav');
     const recorder = new WavRecorder(file, 0, () => now);
-    const writeSync = fs.writeSync;
+    recorder.write(frame(500), 48000);
+    const { writeSync, closeSync } = fs;
     const errors: unknown[] = [];
     const consoleError = console.error;
     console.error = (...args: unknown[]) => { errors.push(args); };
-    Reflect.set(fs, 'writeSync', () => { throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }); });
-    t.teardown(() => { Reflect.set(fs, 'writeSync', writeSync); console.error = consoleError; });
-    t.doesNotThrow(() => recorder.write(frame(500), 48000));
-    Reflect.set(fs, 'writeSync', writeSync);
+    // Appending needs new disk blocks and fails; the header is an overwrite in place at offset 0 and works.
+    Reflect.set(fs, 'writeSync', (fd: number, bytes: Buffer, offset: number, length: number, position: number) => {
+        if (position > 0) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+        return writeSync(fd, bytes, offset, length, position);
+    });
+    Reflect.set(fs, 'closeSync', (fd: number) => { closeSync(fd); throw Object.assign(new Error('i/o error'), { code: 'EIO' }); });
+    t.teardown(() => { Reflect.set(fs, 'writeSync', writeSync); Reflect.set(fs, 'closeSync', closeSync); console.error = consoleError; });
+    now = 40;
+    t.doesNotThrow(() => recorder.write(frame(500), 48000), 'the failing chunk');
     t.doesNotThrow(() => recorder.write(frame(500), 48000), 'later chunks are ignored');
     t.doesNotThrow(() => recorder.close());
-    t.equal(fs.statSync(file).size, 44, 'nothing more was written');
-    t.ok(errors.length > 0, 'the failure is logged');
+    Reflect.set(fs, 'writeSync', writeSync);
+    Reflect.set(fs, 'closeSync', closeSync);
+    t.equal(fs.readFileSync(file).readUInt32LE(40), 640, 'the header has the 320 samples written before the disk filled');
+    t.equal(errors.length, 2, 'the failed write and the failed close are logged');
+    t.end();
+});
+
+t.test('a side that got no audio is not padded to the meeting length', t => {
+    let now = 0;
+    const file = path.join(scratch(t), 'them.wav');
+    const recorder = new WavRecorder(file, 0, () => now);
+    now = 90 * 60 * 1000;
+    recorder.close();
+    t.equal(fs.statSync(file).size, 44);
+    t.end();
+});
+
+t.test('a long gap is written as silence in pieces', t => {
+    let now = 0;
+    const file = path.join(scratch(t), 'them.wav');
+    const recorder = new WavRecorder(file, 0, () => now);
+    now = 20;
+    recorder.write(frame(0), 48000);
+    now = 120_000; // two minutes later
+    recorder.write(frame(500), 48000);
+    recorder.close();
+    const samples = samplesOf(file);
+    t.equal(samples.length, 120_000 * 16);
+    t.equal(samples[120_000 * 16 - 321], 0);
+    t.equal(samples[120_000 * 16 - 320], 500);
     t.end();
 });
 
@@ -140,6 +176,7 @@ t.test('a meeting without the microphone records only system audio; deleting rem
 
     deleteRecording('../meeting-1', root);
     t.ok(fs.existsSync(path.join(root, 'meeting-1')), 'an id that is not a plain meeting id removes nothing');
+    t.doesNotThrow(() => deleteRecording(undefined as unknown as string, root), 'an id that is not a string removes nothing');
     deleteRecording('meeting-1', root);
     t.notOk(fs.existsSync(path.join(root, 'meeting-1')));
     t.end();

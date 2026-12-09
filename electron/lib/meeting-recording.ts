@@ -8,6 +8,8 @@ export const RECORDING_SAMPLE_RATE = 16000;
 const HEADER_BYTES = 44;
 /** The header is rewritten this often, so a crash leaves a file that plays up to the last few seconds. */
 const HEADER_EVERY_MS = 5000;
+/** Silence is written in pieces of this, so a long gap (a sleeping laptop) never needs one huge buffer. */
+const ZEROS = Buffer.alloc(64 * 1024);
 
 function wavHeader(dataBytes: number): Buffer {
     const header = Buffer.alloc(HEADER_BYTES);
@@ -71,8 +73,8 @@ export class WavRecorder {
             }
         } catch (error) {
             // A full disk stops the recording, never the transcript.
-            console.error('[Recording] Stopped writing', path.basename(this.file) + ':', error instanceof Error ? error.message : error);
-            this.close();
+            this.report('Stopped writing', error);
+            this.close(false);
         }
     }
 
@@ -81,25 +83,41 @@ export class WavRecorder {
         this.lastWasSilence = true;
     }
 
-    /** Never throws: it runs when a meeting ends, and after a failed write. */
-    close(): void {
+    /**
+     * Never throws: it runs when a meeting ends, and after a failed write (pad false: the disk is full). Each step is
+     * tried on its own, so the header (an overwrite in place) is still written when padding fails. A side that got no
+     * audio at all is not padded.
+     */
+    close(pad = true): void {
         if (this.fd === null) return;
         const fd = this.fd;
         this.fd = null;
         try {
-            if (this.lastWasSilence) this.alignTo(this.now(), 0, fd);
+            if (pad && this.lastWasSilence && this.samples > 0) this.alignTo(this.now(), 0, fd);
+        } catch (error) {
+            this.report('Could not pad', error);
+        }
+        try {
             fs.writeSync(fd, wavHeader(this.samples * 2), 0, HEADER_BYTES, 0);
         } catch (error) {
-            console.error('[Recording] Could not finish', path.basename(this.file) + ':', error instanceof Error ? error.message : error);
+            this.report('Could not finish', error);
         }
-        fs.closeSync(fd);
+        try {
+            fs.closeSync(fd);
+        } catch (error) {
+            this.report('Could not close', error);
+        }
     }
 
     /** Places the next chunk so it ends at the wall clock: silence fills a gap, or the chunk goes over trailing silence. */
     private alignTo(now: number, incoming: number, fd = this.fd!): void {
         const start = Math.floor(((now - this.startMs) * RECORDING_SAMPLE_RATE) / 1000) - incoming;
-        if (start > this.samples) this.append(Buffer.alloc((start - this.samples) * 2), fd);
-        else this.samples = Math.max(start, this.silenceFrom, this.samples - incoming);
+        if (start <= this.samples) this.samples = Math.max(start, this.silenceFrom, this.samples - incoming);
+        while (start > this.samples) this.append(ZEROS.subarray(0, Math.min(start - this.samples, ZEROS.length / 2) * 2), fd);
+    }
+
+    private report(what: string, error: unknown): void {
+        console.error(`[Recording] ${what}`, path.basename(this.file) + ':', error instanceof Error ? error.message : error);
     }
 
     private append(bytes: Buffer, fd = this.fd!): void {
@@ -139,8 +157,15 @@ export function stopRecording(recording: MeetingRecording | null): void {
     recording?.me?.close();
 }
 
-/** The id comes from the renderer, so only a plain meeting id may name the folder to remove. */
+/**
+ * The id comes from the renderer, so only a plain meeting id may name the folder to remove. Never throws: a file held
+ * open elsewhere (Windows) must not stop a meeting from being deleted or ended.
+ */
 export function deleteRecording(meetingId: string, root = recordingsFolder()): void {
-    if (!/^[A-Za-z0-9-]+$/.test(meetingId)) return;
-    fs.rmSync(path.join(root, meetingId), { recursive: true, force: true });
+    if (typeof meetingId !== 'string' || !/^[A-Za-z0-9-]+$/.test(meetingId)) return;
+    try {
+        fs.rmSync(path.join(root, meetingId), { recursive: true, force: true });
+    } catch (error) {
+        console.warn('[Recording] Could not delete the recording:', error instanceof Error ? error.message : error);
+    }
 }
