@@ -29,6 +29,7 @@ function pipeline(service: string | undefined, credential?: string) {
         getSttModel: () => 'invented-model', getGroqSttModel: () => 'invented-groq-model',
         getAzureRegion: () => 'westeurope', getIbmWatsonRegion: () => 'us-south',
         getGoogleServiceAccountPath: () => credential,
+        getLocalSttHost: () => credential,
         ...Object.fromEntries(services.map(([, , getter]) => [getter, () => credential])),
     };
     const modules = ['GoogleSTT', 'RestSTT', 'DeepgramStreamingSTT', 'SonioxStreamingSTT', 'ElevenLabsStreamingSTT', 'OpenAIStreamingSTT', 'SystemAudioCapture', 'MicrophoneCapture'];
@@ -84,6 +85,22 @@ for (const [id, name, , provider] of services) {
     });
 }
 
+t.test('the local server: no address refuses it; an address constructs RestSTT with no key', t => {
+    for (const host of [undefined, '', '   ']) {
+        const f = pipeline('local', host);
+        t.throws(() => f.audio.createSTTProvider({} as AppState, 'them'), {
+            message: 'The local speech server is not configured: add its address in Connections.',
+        });
+        t.same(f.constructed, []);
+    }
+    const f = pipeline('local', ' http://127.0.0.1:8000 ');
+    const yours = f.audio.createSTTProvider({} as AppState, 'user');
+    t.same(f.constructed, ['RestSTT']);
+    t.same(f.argumentsByProvider, [['local', '', undefined, 'http://127.0.0.1:8000']]);
+    t.equal(Reflect.get(yours, 'language'), 'japanese');
+    t.end();
+});
+
 t.test('Google, explicit or legacy default, requires the saved service-account file', t => {
     for (const selected of ['google', undefined]) {
         const missing = pipeline(selected);
@@ -99,7 +116,8 @@ t.test('Google, explicit or legacy default, requires the saved service-account f
     t.end();
 });
 
-function meeting(t: Test, f: ReturnType<typeof pipeline>) {
+function meeting(t: Test, f: ReturnType<typeof pipeline>, settings: { transcribeMicrophone?: boolean } = {}) {
+    const permissionAsks: string[] = [];
     const modules = [
         'helpers/WindowHelper', 'helpers/SettingsWindowHelper', 'helpers/ModelSelectorWindowHelper',
         'helpers/CropperWindowHelper', 'helpers/ScreenshotHelper', 'services/KeybindManager', 'helpers/ProcessingHelper',
@@ -107,7 +125,7 @@ function meeting(t: Test, f: ReturnType<typeof pipeline>) {
         'rag/RAGManager', 'rag/embeddingConfig', 'db/DatabaseManager', 'agent/MeetingAgent', 'llm/index',
         'lib/auto-updater', 'lib/transcript-assembler', 'lib/transcript-translation', 'lib/tray-menu', 'helpers/stealth',
         'knowledge/KnowledgeOrchestrator', 'knowledge/KnowledgeDatabaseManager', 'services/CredentialsManager',
-        'services/SettingsManager', 'lib/verboseLog', 'services/OllamaManager',
+        'lib/verboseLog', 'services/OllamaManager',
     ];
     const events = ['uncaughtException', 'unhandledRejection'] as const;
     const previous = events.map(event => process.listeners(event));
@@ -116,7 +134,8 @@ function meeting(t: Test, f: ReturnType<typeof pipeline>) {
         electron: { app: { isPackaged: true } },
         ...f.captures,
         [file('lib/audio-pipeline')]: f.audio,
-        [file('lib/logging')]: { setupConsoleOverrides: () => {}, ensureMacMicrophoneAccess: async () => true },
+        [file('services/SettingsManager')]: { SettingsManager: { getInstance: () => ({ get: (key: keyof typeof settings) => settings[key] }) } },
+        [file('lib/logging')]: { setupConsoleOverrides: () => {}, ensureMacMicrophoneAccess: async (context: string) => { permissionAsks.push(context); return true; } },
         [file('lib/lifecycle')]: { initializeApp: async () => {} },
         [file('agent/instance')]: { refreshGate: async () => {} },
     }) as typeof import('../../electron/main');
@@ -129,8 +148,9 @@ function meeting(t: Test, f: ReturnType<typeof pipeline>) {
     Reflect.set(state, 'intelligenceManager', { startMeeting: () => null, setMeetingMetadata: () => {} });
     Reflect.set(state, 'getWindowHelper', () => ({ getOverlayWindow: () => undefined, getLauncherWindow: () => undefined }));
     for (const name of ['setMicrophoneMuted', 'resetBufferedTranscriptTurns', 'broadcastMeetingState']) Reflect.set(state, name, () => {});
+    Reflect.set(state, 'setMicrophoneOn', (on: boolean) => Reflect.set(state, 'microphoneOn', on));
     Reflect.set(state, 'interpreting', { reset: () => {} });
-    return { state, broadcasts };
+    return { state, broadcasts, permissionAsks };
 }
 
 for (const [id, name] of [...services, ['google', 'Google Cloud']]) for (const devices of [false, true]) {
@@ -160,6 +180,34 @@ t.test('meeting start with a configured service starts both captures and only th
     t.same(broadcasts, []);
     t.equal(state.getNativeAudioStatus().lastError, null);
     t.equal(state.getNativeAudioStatus().connected, true);
+});
+
+t.test('microphone transcription off: the meeting asks no microphone permission and starts only system audio', async t => {
+    const f = pipeline('deepgram', 'invented-key');
+    const { state, broadcasts, permissionAsks } = meeting(t, f, { transcribeMicrophone: false });
+    await state.startMeeting();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    t.same(permissionAsks, []);
+    t.same(f.started, ['SystemAudioCapture', 'DeepgramStreamingSTT']);
+    t.same(f.constructed, ['SystemAudioCapture', 'DeepgramStreamingSTT'], 'no microphone capture or own speech stream is created');
+    t.notOk(state.microphoneCapture);
+    t.notOk(state.googleSTT_User);
+    t.same(broadcasts, []);
+});
+
+t.test('microphone transcription off: a microphone kept from an earlier meeting is stopped, not started', async t => {
+    const f = pipeline('deepgram', 'invented-key');
+    const { state, permissionAsks } = meeting(t, f, { transcribeMicrophone: false });
+    const stopped: string[] = [];
+    Reflect.set(state, 'microphoneCapture', { start: () => f.started.push('old microphone'), stop: () => stopped.push('capture') });
+    Reflect.set(state, 'googleSTT_User', { start: () => f.started.push('old stream'), stop: () => stopped.push('stream'), removeAllListeners: () => {} });
+    await state.startMeeting({ audio: { inputDeviceId: 'synthetic-input', outputDeviceId: 'synthetic-output' } });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    t.same(permissionAsks, []);
+    t.same(f.started, ['SystemAudioCapture', 'DeepgramStreamingSTT']);
+    t.ok(stopped.includes('capture') && stopped.includes('stream'));
+    t.notOk(state.microphoneCapture);
+    t.notOk(state.googleSTT_User);
 });
 
 t.test('the meeting overlay polls the retained setup error and shows its real message with the existing repair action', async t => {

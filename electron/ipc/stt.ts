@@ -21,7 +21,20 @@ export function registerSttHandlers(appState: AppState): void {
     return { success: true };
   });
 
-  safeHandle("set-stt-provider", async (_, provider: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini') => {
+  // The saved choice to transcribe the microphone at all; a meeting reads it when it starts.
+  safeHandle("get-microphone-transcription", () => SettingsManager.getInstance().get('transcribeMicrophone') ?? true);
+
+  safeHandle("set-microphone-transcription", (_, on: boolean) => {
+    SettingsManager.getInstance().set('transcribeMicrophone', on === true);
+    // Between meetings it applies at once, so a speech-service change does not open the microphone.
+    if (!appState.getIsMeetingActive()) appState.setMicrophoneOn(on === true);
+    return { success: true };
+  });
+
+  // Whether the current meeting opened the microphone.
+  safeHandle("get-microphone-on", () => appState.microphoneOn);
+
+  safeHandle("set-stt-provider", async (_, provider: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local') => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
       CredentialsManager.getInstance().setSttProvider(provider);
@@ -158,6 +171,16 @@ export function registerSttHandlers(appState: AppState): void {
     }
   });
 
+  safeHandle("set-local-stt-host", async (_, host: string) => {
+    const { CredentialsManager } = require('../services/CredentialsManager');
+    const cm = CredentialsManager.getInstance();
+    const trimmed = typeof host === 'string' ? host.trim() : '';
+    cm.setLocalSttHost(trimmed);
+    // A new address reaches a meeting already running on the local server; removing it waits for the next start.
+    if (trimmed && cm.getSttProvider() === 'local' && appState.getIsMeetingActive()) await reconfigureSttProvider(appState);
+    return { success: true };
+  });
+
   safeHandle("set-azure-region", async (_, region: string) => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
@@ -217,7 +240,7 @@ export function registerSttHandlers(appState: AppState): void {
     return msg.replace(/:\s*[a-zA-Z0-9*]+\*+[a-zA-Z0-9*]+\.?$/g, '').trim();
   };
 
-  safeHandle("test-stt-connection", async (_, provider: 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini', apiKey: string, region?: string) => {
+  safeHandle("test-stt-connection", async (_, provider: 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local', apiKey: string, region?: string) => {
     console.log(`[IPC] Received test - stt - connection request for provider: ${provider} `);
 
     // If no key provided, fall back to the stored key
@@ -230,6 +253,7 @@ export function registerSttHandlers(appState: AppState): void {
         deepgram: () => cm.getDeepgramApiKey(),
         elevenlabs: () => cm.getElevenLabsApiKey(),
         azure: () => cm.getAzureApiKey(),
+        local: () => cm.getLocalSttHost(),
         ibmwatson: () => cm.getIbmWatsonApiKey(),
         soniox: () => cm.getSonioxApiKey(),
         gemini: () => cm.getGeminiApiKey(),
@@ -244,6 +268,13 @@ export function registerSttHandlers(appState: AppState): void {
     }
 
     try {
+      if (provider === 'local') {
+        // The server's address comes in the key slot. Its model list answers without loading a model.
+        const axios = require('axios');
+        await axios.get(`${apiKey.trim().replace(/\/+$/, '')}/v1/models`, { timeout: 5000 });
+        return { success: true };
+      }
+
       if (provider === 'deepgram') {
         // Test Deepgram via WebSocket connection
         return await new Promise<{ success: boolean; error?: string }>((resolve) => {

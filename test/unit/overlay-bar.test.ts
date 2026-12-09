@@ -81,6 +81,13 @@ t.test('order: status, Translate, languages, then microphone, More, Hide, Stop l
   t.same(at, [...at].sort((a, b) => a - b));
 });
 
+t.test('a meeting without the microphone shows no mute button and no Talk', async (t) => {
+  const html = bar({ onToggleMicrophoneMute: undefined, interpreting: { phase: 'idle' }, onToggleTalk: undefined });
+  t.notMatch(html, /aria-label="(Mute|Unmute) microphone"/);
+  t.notMatch(html, /aria-label="Talk:/);
+  t.match(bar({ interpreting: { phase: 'idle' }, onToggleTalk: noop }), /aria-label="Talk: idle"/, 'with the microphone both are there');
+});
+
 t.test('the bar is the drag region and every control in it is no-drag', async (t) => {
   const html = bar({ interpreting: { phase: 'idle' }, onToggleTalk: noop });
   t.match(html, /^<div class="draggable-area /);

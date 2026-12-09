@@ -1,5 +1,5 @@
 /**
- * RestSTT - REST-based Speech-to-Text for Groq, OpenAI Whisper, ElevenLabs, Azure, and IBM Watson
+ * RestSTT - REST-based Speech-to-Text for Groq, OpenAI Whisper, ElevenLabs, Azure, IBM Watson and a local server
  *
  * Implements the same EventEmitter interface as GoogleSTT:
  *   Events: 'transcript' ({ text, isFinal, confidence }), 'error' (Error)
@@ -14,10 +14,29 @@
 import { EventEmitter } from 'events';
 import axios from 'axios';
 import FormData from 'form-data';
+import os from 'node:os';
+import path from 'node:path';
 import { RECOGNITION_LANGUAGES } from '../config/languages';
 import { normalizeLanguageToIso639 } from '../transcript/translationExecutor';
 
-export type RestSttProvider = 'groq' | 'openai' | 'elevenlabs' | 'azure' | 'ibmwatson';
+export type RestSttProvider = 'groq' | 'openai' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'local';
+
+/** The model the local server loads: Cohere Transcribe 2 (2B, 8-bit MLX), the size that keeps Chinese and French. */
+// Cohere Transcribe 2 (2B, 4-bit, no word-timestamp heads, so never ask for word timestamps) where the shared
+// cohere-stt-serve launcher keeps it; the server loads the model a request names, so this picks it.
+export const LOCAL_STT_MODEL = path.join(os.homedir(), '.local/share/cohere-stt-mlx/models/cohere-transcribe-2.0-4bit-noalign');
+
+/**
+ * 'zh' when Han characters are at least 30% of the letters, otherwise unknown. The local model's auto mode names no
+ * language, and without one a Chinese line would be "translated" into Chinese.
+ */
+export function chineseOrUnknown(text: string): string | undefined {
+    const letters = text.match(/\p{L}/gu) ?? [];
+    // Kana means Japanese, whose kanji are Han letters too.
+    if (!letters.length || /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return undefined;
+    const han = letters.filter((letter) => /\p{Script=Han}/u.test(letter)).length;
+    return han / letters.length >= 0.3 ? 'zh' : undefined;
+}
 
 interface RestSttProviderConfig {
     endpoint: string;
@@ -63,9 +82,24 @@ export const describeUploadError = (err: unknown): Error => {
     return err instanceof Error ? err : new Error(String(err));
 };
 
+/** `region` is the Azure or IBM region, or the local server's base URL. */
 type ProviderConfigFactory = (apiKey: string, region?: string, languageKey?: string) => RestSttProviderConfig;
 
 const PROVIDER_CONFIGS: Record<RestSttProvider, ProviderConfigFactory> = {
+    local: (_apiKey, host, languageKey) => {
+        // The model's own default language is English: auto must be asked for by name.
+        const lang = (languageKey && languageKey !== 'auto' && RECOGNITION_LANGUAGES[languageKey]?.iso639) || 'auto';
+        return {
+            endpoint: `${(host ?? '').replace(/\/+$/, '')}/v1/audio/transcriptions`,
+            model: LOCAL_STT_MODEL,
+            authHeader: {},
+            uploadType: 'multipart',
+            // The server's default is ndjson; verbose_json is one JSON body.
+            extraFormFields: { response_format: 'verbose_json', language: lang },
+            extractTranscript: (data: unknown) => asText(field(data, 'text')),
+            extractDetectedLanguage: (data: unknown) => (lang === 'auto' ? chineseOrUnknown(asText(field(data, 'text'))) : lang),
+        };
+    },
     groq: (apiKey, region, languageKey) => {
         // Auto-detect mode: drop the language hint so Whisper detects natively.
         const lang = languageKey && languageKey !== 'auto'

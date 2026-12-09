@@ -25,6 +25,7 @@ function mainClass(t: Test) {
     const previous = events.map(event => process.listeners(event));
     const { AppState } = mockRequire(file('main'), {
         ...mocks,
+        [file('services/SettingsManager')]: { SettingsManager: { getInstance: () => ({ get: () => undefined }) } },
         electron: { app: { isPackaged: true } },
         [file('db/DatabaseManager')]: { DatabaseManager: { getInstance: () => ({ getMeetingDetails: () => undefined }) } },
         [file('lib/logging')]: { setupConsoleOverrides: () => {}, ensureMacMicrophoneAccess: async () => true },
@@ -61,7 +62,7 @@ t.test('ending a meeting cancels the engine before it waits for the agent', asyn
         stop: async () => { order.push('agent-stop'); await agentStop.promise; },
         deleteStore: async () => {},
     }));
-    for (const name of ['setOverlayMousePassthrough', 'resetBufferedTranscriptTurns', 'broadcastMeetingState']) {
+    for (const name of ['setOverlayMousePassthrough', 'resetBufferedTranscriptTurns', 'broadcastMeetingState', 'setMicrophoneOn']) {
         Reflect.set(state, name, () => {});
     }
     Reflect.set(state, 'interpreting', { reset: () => {} });

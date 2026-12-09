@@ -313,6 +313,7 @@ function mainClass(t: Test, getMeetingDetails: (id: string) => unknown = () => u
         electron: { app: { isPackaged: true } },
         [file('db/DatabaseManager')]: { DatabaseManager: { getInstance: () => ({ getMeetingDetails }) } },
         [file('lib/audio-pipeline')]: audioPipeline,
+        [file('services/SettingsManager')]: { SettingsManager: { getInstance: () => ({ get: () => undefined }) } },
         [file('lib/logging')]: { setupConsoleOverrides: () => {}, ensureMacMicrophoneAccess: async () => true },
         [file('lib/lifecycle')]: { initializeApp: async () => {} },
         [file('agent/instance')]: { refreshGate: async () => {}, getGate: () => ({ stop: () => {} }) },
@@ -361,7 +362,7 @@ for (const short of [false, true]) {
         });
         Reflect.set(state, 'getMeetingAgent', () => ({ open: async () => {}, stop: async () => {}, deleteStore: async () => {} }));
         Reflect.set(state, 'getWindowHelper', () => ({ getOverlayWindow: () => undefined, getLauncherWindow: () => undefined }));
-        for (const name of ['setMicrophoneMuted', 'resetBufferedTranscriptTurns', 'broadcastMeetingState', 'setupSystemAudioPipeline']) Reflect.set(state, name, () => {});
+        for (const name of ['setMicrophoneMuted', 'setMicrophoneOn', 'resetBufferedTranscriptTurns', 'broadcastMeetingState', 'setupSystemAudioPipeline']) Reflect.set(state, name, () => {});
         Reflect.set(state, 'interpreting', { reset: () => {} });
         Reflect.set(state, 'processCompletedMeetingForRAG', async (id: string) => {
             t.not(f.manager.getActiveLiveMeetingId(), 'real-1', 'the full index starts after the old live session has ended');
@@ -411,7 +412,7 @@ t.test('record creation failure does not start live indexing, even after deferre
     Reflect.set(state, 'ragManager', f.manager);
     Reflect.set(state, 'intelligenceManager', { startMeeting: () => null });
     Reflect.set(state, 'getWindowHelper', () => ({ getOverlayWindow: () => undefined, getLauncherWindow: () => undefined }));
-    for (const name of ['setMicrophoneMuted', 'resetBufferedTranscriptTurns', 'broadcastMeetingState', 'setupSystemAudioPipeline']) Reflect.set(state, name, () => {});
+    for (const name of ['setMicrophoneMuted', 'setMicrophoneOn', 'resetBufferedTranscriptTurns', 'broadcastMeetingState', 'setupSystemAudioPipeline']) Reflect.set(state, name, () => {});
     Reflect.set(state, 'interpreting', { reset: () => {} });
     await state.startMeeting();
     await new Promise<void>(resolve => setTimeout(resolve, 10));
@@ -433,7 +434,7 @@ t.test('a deferred audio reconfiguration is dropped when the session ended or wa
     Reflect.set(state, 'getMeetingAgent', () => ({ open: async () => {} }));
     Reflect.set(state, 'getWindowHelper', () => ({ getOverlayWindow: () => undefined, getLauncherWindow: () => undefined }));
     Reflect.set(state, 'setupSystemAudioPipeline', () => setupCalls.push(state.getCurrentMeetingId() ?? 'none'));
-    for (const name of ['setMicrophoneMuted', 'resetBufferedTranscriptTurns', 'broadcastMeetingState']) Reflect.set(state, name, () => {});
+    for (const name of ['setMicrophoneMuted', 'setMicrophoneOn', 'resetBufferedTranscriptTurns', 'broadcastMeetingState']) Reflect.set(state, name, () => {});
     Reflect.set(state, 'interpreting', { reset: () => {} });
 
     // startMeeting defers the reconfiguration with setTimeout(0), which a run of setImmediate turns can outpace: wait on the timer clock.

@@ -53,7 +53,7 @@ export interface StoredCredentials extends InterpretingCredentials {
     cardConnectionId?: string;
     cardModel?: string;
     // STT Provider settings
-    sttProvider?: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini';
+    sttProvider?: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local';
     groqSttApiKey?: string;
     groqSttModel?: string;
     /** The model chosen for each speech service (every service with a model except Groq, which has groqSttModel); empty means its default. */
@@ -66,6 +66,8 @@ export interface StoredCredentials extends InterpretingCredentials {
     ibmWatsonApiKey?: string;
     ibmWatsonRegion?: string;
     sonioxApiKey?: string;
+    /** Base URL of the user's own speech server (an mlx-audio server running Cohere Transcribe), e.g. http://127.0.0.1:8000 */
+    localSttHost?: string;
     sttLanguage?: string;
     sttLanguageUser?: string;
     aiResponseLanguage?: string;
@@ -147,7 +149,7 @@ export class CredentialsManager {
         return this.credentials.googleServiceAccountPath;
     }
 
-    public getSttProvider(): 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' {
+    public getSttProvider(): 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local' {
         return this.credentials.sttProvider || 'google';
     }
 
@@ -195,6 +197,8 @@ export class CredentialsManager {
     public getAzureRegion(): string {
         return this.credentials.azureRegion || 'eastus';
     }
+
+    public getLocalSttHost(): string | undefined { return this.credentials.localSttHost; }
 
     public getIbmWatsonApiKey(): string | undefined {
         return this.credentials.ibmWatsonApiKey;
@@ -338,7 +342,7 @@ export class CredentialsManager {
         console.log('[CredentialsManager] Google Service Account path updated');
     }
 
-    public setSttProvider(provider: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini'): void {
+    public setSttProvider(provider: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local'): void {
         this.credentials.sttProvider = provider;
         this.saveCredentials();
         console.log(`[CredentialsManager] STT Provider set to: ${provider}`);
@@ -385,6 +389,8 @@ export class CredentialsManager {
         this.saveCredentials();
         console.log(`[CredentialsManager] Azure Region set to: ${region}`);
     }
+
+    public setLocalSttHost(host: string): void { this.credentials.localSttHost = host; this.saveCredentials(); }
 
     public setIbmWatsonApiKey(key: string): void {
         this.credentials.ibmWatsonApiKey = key;

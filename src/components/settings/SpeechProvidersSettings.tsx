@@ -15,6 +15,7 @@ export const speechServices: Array<{ id: Service; name: string; configured: (cre
     { id: 'ibmwatson', name: 'IBM Watson', configured: c => c.hasIbmWatsonKey },
     { id: 'soniox', name: 'Soniox', configured: c => !!c.hasSonioxKey },
     { id: 'gemini', name: 'Gemini Live', configured: c => !!c.hasGeminiKey },
+    { id: 'local', name: 'Local (Cohere Transcribe)', configured: c => !!c.localSttHost },
 ];
 
 const keyUrls: Partial<Record<Service, string>> = {
@@ -29,6 +30,7 @@ function setSpeechKey(provider: Exclude<Service, 'google'>, key: string) {
     const setters = {
         groq: api.setGroqSttApiKey, openai: api.setOpenAiSttApiKey, deepgram: api.setDeepgramApiKey,
         elevenlabs: api.setElevenLabsApiKey, azure: api.setAzureApiKey, ibmwatson: api.setIbmWatsonApiKey, soniox: api.setSonioxApiKey, gemini: api.setGeminiApiKey,
+        local: api.setLocalSttHost,
     };
     return setters[provider](key);
 }
@@ -46,9 +48,11 @@ const SpeechProvidersSettings = () => {
     const sttProvider = editor === 'add' ? service : editor ?? 'google';
     const selected = speechServices.find(s => s.id === sttProvider)!;
     const configured = !!credentials.data && selected.configured(credentials.data);
+    // The local server has an address instead of a key; it uses the key field and the key setters.
+    const isLocal = sttProvider === 'local';
     const checkKey = async () => {
         if (sttProvider === 'google') return;
-        if (!sttKey.trim() && !configured) throw new Error('Please enter an API key first');
+        if (!sttKey.trim() && !configured) throw new Error(isLocal ? 'Please enter the server address first' : 'Please enter an API key first');
         const result = await window.electronAPI.testSttConnection(sttProvider, sttKey.trim(), sttProvider === 'azure' ? region : undefined);
         if (!result.success) throw new Error(result.error || 'Connection failed');
     };
@@ -64,7 +68,7 @@ const SpeechProvidersSettings = () => {
             if (!result.success) throw new Error(result.error || 'Could not save region');
         }
     }, onSuccess: () => { setEditor(null); void queryClient.invalidateQueries({ queryKey: ['speech-credentials'] }); } });
-    const test = useMutation({ mutationFn: checkKey, onSuccess: () => setResults(previous => ({ ...previous, [sttProvider]: { success: true, message: 'The key is accepted' } })),
+    const test = useMutation({ mutationFn: checkKey, onSuccess: () => setResults(previous => ({ ...previous, [sttProvider]: { success: true, message: isLocal ? 'The server answers' : 'The key is accepted' } })),
         onError: (error: Error) => setResults(previous => ({ ...previous, [sttProvider]: { success: false, message: error.message } })) });
     const remove = useMutation({ mutationFn: async (service: Exclude<Service, 'google'>) => {
         const result = await setSpeechKey(service, '');
@@ -93,7 +97,7 @@ const SpeechProvidersSettings = () => {
         setConfirmService(undefined);
         setEditor(next);
         setService('google');
-        setSttKey('');
+        setSttKey(next === 'local' ? credentials.data?.localSttHost || '' : '');
         setRegion(credentials.data?.azureRegion || 'eastus');
     };
     return <div className="space-y-5 min-w-0">
@@ -106,7 +110,7 @@ const SpeechProvidersSettings = () => {
                     <span className="block text-[13px] font-medium text-text-primary break-words [overflow-wrap:anywhere]">{service.name}</span>
                     <span className="flex items-center gap-1.5 text-[11px] text-text-secondary">
                         <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full bg-state-success" />
-                        {service.id === 'google' ? 'File chosen' : 'Key saved'}
+                        {service.id === 'google' ? 'File chosen' : service.id === 'local' ? 'Address saved' : 'Key saved'}
                     </span>
                     {results[service.id] && <span className="block text-xs text-text-primary break-words [overflow-wrap:anywhere]"><StatusWord status={results[service.id]!.success ? 'Ready' : 'Not working'} /> {results[service.id]!.success ? '' : 'Test failed: '}{results[service.id]!.message}</span>}
                 </button>
@@ -140,9 +144,12 @@ const SpeechProvidersSettings = () => {
         </div> : <div className="space-y-3">
             <p className="flex items-center gap-1.5 text-xs text-text-secondary">
                 <span aria-hidden="true" className={`inline-block w-2 h-2 rounded-full ${configured ? 'bg-state-success' : 'border border-text-tertiary'}`} />
-                {configured ? 'Key saved' : 'No key'}
+                {isLocal ? (configured ? 'Address saved' : 'No address') : configured ? 'Key saved' : 'No key'}
             </p>
-            <label className="block text-xs text-text-secondary space-y-1">API key<input aria-label="API key" type="password" autoComplete="off" value={sttKey} onChange={e => setSttKey(e.target.value)} className={inputClass} /></label>
+            {isLocal
+                ? <label className="block text-xs text-text-secondary space-y-1">Server address<input aria-label="Server address" type="url" autoComplete="off" placeholder="http://127.0.0.1:8000" value={sttKey} onChange={e => setSttKey(e.target.value)} className={inputClass} /></label>
+                : <label className="block text-xs text-text-secondary space-y-1">API key<input aria-label="API key" type="password" autoComplete="off" value={sttKey} onChange={e => setSttKey(e.target.value)} className={inputClass} /></label>}
+            {isLocal && <p className="text-[11px] text-text-secondary">An mlx-audio server on an Apple Silicon Mac, serving Cohere Transcribe 2. Its first answer takes longer while the model loads.</p>}
             {sttProvider === 'openai' && <p className="text-[11px] text-text-secondary">This key is separate from the OpenAI connection key.</p>}
             {sttProvider === 'ibmwatson' && <p className="text-[11px] text-text-secondary">Region: {credentials.data?.ibmWatsonRegion || 'us-south'}. Region editing is not available.</p>}
             {sttProvider === 'azure' && <label className="block text-xs text-text-secondary space-y-1">Region<input aria-label="Region" value={region} onChange={e => setRegion(e.target.value)} className={inputClass} /></label>}
@@ -156,7 +163,7 @@ const SpeechProvidersSettings = () => {
             <button type="button" disabled={busy} onClick={() => setEditor(null)} className={secondaryButton}>Cancel</button>
             {keyUrls[sttProvider] && <button type="button" disabled={busy} onClick={() => void window.electronAPI.openExternal(keyUrls[sttProvider]!)} className={secondaryButton}>Get API key</button>}
         </div>
-        {sttProvider !== 'google' && <p className="text-[11px] text-text-secondary">Checks the key, not the selected model or languages.</p>}
+        {sttProvider !== 'google' && <p className="text-[11px] text-text-secondary">{isLocal ? 'Checks that the server answers, not the model.' : 'Checks the key, not the selected model or languages.'}</p>}
         <div aria-live="polite" className="text-xs text-text-primary break-words [overflow-wrap:anywhere]">
             {testResult && <p><StatusWord status={testResult.success ? 'Ready' : 'Not working'} /> {testResult.success ? '' : 'Test failed: '}{testResult.message}</p>}
         </div>

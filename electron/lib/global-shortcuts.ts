@@ -51,7 +51,8 @@ export function registerGlobalShortcutDispatch(appState: AppState, keybindManage
 
       // Interpreting: the same press starts and sends the talk window
       } else if (actionId === 'interpreting:toggle-talk') {
-        await appState.interpreting.toggleTalk();
+        // A meeting without the microphone has nothing to talk with.
+        if (appState.microphoneOn) await appState.interpreting.toggleTalk();
 
       // Window movement — move window position without focus change
       } else if (actionId === 'window:move-up') {

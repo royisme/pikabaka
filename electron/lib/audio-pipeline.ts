@@ -103,6 +103,11 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
     } else {
       throw new Error('OpenAI is not configured: add its key in Connections.');
     }
+  } else if (sttProvider === 'local') {
+    const host = CredentialsManager.getInstance().getLocalSttHost()?.trim();
+    if (!host) throw new Error('The local speech server is not configured: add its address in Connections.');
+    console.log(`[Main] Using RestSTT (local) for ${speaker}`);
+    stt = new RestSTT('local', '', undefined, host);
   } else if (sttProvider === 'groq' || sttProvider === 'azure' || sttProvider === 'ibmwatson') {
     let apiKey: string | undefined;
     let region: string | undefined;
@@ -266,7 +271,16 @@ export function setupSystemAudioPipeline(appState: AppState): void {
       wireSystemAudio(appState);
     }
 
-    if (!state.microphoneCapture) {
+    // Microphone off: a capture or stream kept from an earlier meeting must not start with this one.
+    if (!state.microphoneOn) {
+      state.microphoneCapture?.stop();
+      state.microphoneCapture = null;
+      state.googleSTT_User?.stop();
+      state.googleSTT_User?.removeAllListeners();
+      state.googleSTT_User = null;
+    }
+
+    if (state.microphoneOn && !state.microphoneCapture) {
       state.microphoneCapture = new MicrophoneCapture();
       wireMicrophone(appState);
     }
@@ -275,7 +289,7 @@ export function setupSystemAudioPipeline(appState: AppState): void {
       state.googleSTT = createSTTProvider(appState, 'them');
     }
 
-    if (!state.googleSTT_User) {
+    if (state.microphoneOn && !state.googleSTT_User) {
       state.googleSTT_User = createSTTProvider(appState, 'user');
     }
 
@@ -482,6 +496,7 @@ export async function reconfigureAudio(appState: AppState, inputDeviceId?: strin
     appState.microphoneCapture.stop();
     appState.microphoneCapture = null;
   }
+  if (!appState.microphoneOn) return;
 
   try {
     console.log('[Main] Initializing MicrophoneCapture...');

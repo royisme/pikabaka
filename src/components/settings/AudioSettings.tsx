@@ -27,6 +27,7 @@ const SPEECH_SERVICE_NOTES: Record<string, { desc: string; recommended?: boolean
     ibmwatson: { desc: 'IBM Watson cloud STT service' },
     soniox: { desc: '60+ languages, multilingual, domain context', recommended: true },
     gemini: { desc: 'Streaming transcription with your Gemini API key', recommended: true },
+    local: { desc: 'Cohere Transcribe on your own server; each pause sends a finished line, no live words' },
 };
 
 // One native select for a device, language or region. A value that is not among the options (nothing held yet,
@@ -183,9 +184,12 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
     const [inputDeviceNotFound, setInputDeviceNotFound] = useState(false);
     const [storedSck, setStoredSck] = useLocalStorageValue('useExperimentalSckBackend');
     const useExperimentalSck = storedSck === 'true';
+    // Whether meetings transcribe the microphone at all; saved in the main process and read when a meeting starts.
+    const { data: transcribeMicrophone = true, refetch: refetchTranscribeMicrophone } = useQuery<boolean>({ queryKey: ['microphone-transcription'], queryFn: () => window.electronAPI.getMicrophoneTranscription() });
+    const setTranscribeMicrophone = (on: boolean) => { void window.electronAPI.setMicrophoneTranscription(on).then(() => refetchTranscribeMicrophone()); };
 
     // STT Provider settings
-    const [sttProvider, setSttProvider] = useState<'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini'>('google');
+    const [sttProvider, setSttProvider] = useState<'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local'>('google');
     const { data: speechCredentials, error: speechCredentialsError } = useQuery({ queryKey: ['speech-credentials'], queryFn: () => window.electronAPI.getStoredCredentials(), enabled: isOpen && !!window.electronAPI?.getStoredCredentials });
     const configuredSpeechServices = speechServices.filter(service => speechCredentials && service.configured(speechCredentials));
     const speechServiceConfigured = configuredSpeechServices.some(service => service.id === sttProvider);
@@ -271,7 +275,7 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
         }
     };
 
-    const handleSttProviderChange = async (provider: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini') => {
+    const handleSttProviderChange = async (provider: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local') => {
         setSttProvider(provider);
         setIsSttDropdownOpen(false);
         setSpeechResult(null);
@@ -356,6 +360,8 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
         micLevel,
         useExperimentalSck,
         setStoredSck,
+        transcribeMicrophone,
+        setTranscribeMicrophone,
     };
 }
 
@@ -397,6 +403,8 @@ export function renderAudioSettings(
         micLevel,
         useExperimentalSck,
         setStoredSck,
+        transcribeMicrophone,
+        setTranscribeMicrophone,
     } = state;
 
     return (
@@ -410,6 +418,12 @@ export function renderAudioSettings(
                         setInputDeviceNotFound(false);
                         setPreferredInputId(id);
                     }, 'Default Microphone')}
+                </SettingsRow>
+                <SettingsRow
+                    label="Transcribe my microphone"
+                    description="Off: only system audio is transcribed (the other side of a call or an online class) and meetings never open the microphone (the level meter here still tests it). Keep it on when the speaker is in the room with you. A meeting already running keeps its microphone until it ends."
+                >
+                    <Switch label="Transcribe my microphone" checked={transcribeMicrophone} onChange={setTranscribeMicrophone} />
                 </SettingsRow>
                 <SettingsRow label="Input Level">
                     <div className="h-1.5 w-64 overflow-hidden rounded-full bg-bg-input">
