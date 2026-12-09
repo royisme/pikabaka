@@ -10,8 +10,7 @@ export class SystemAudioCapture extends EventEmitter {
     private isRecording: boolean = false;
     private deviceId: string | null = null;
     private detectedSampleRate: number = 48000;
-    // get_sample_rate is not on the native class (it exposes getSampleRate); kept as optional so the runtime checks stay as they were.
-    private monitor: (InstanceType<NativeModule['SystemAudioCapture']> & { get_sample_rate?: () => number }) | null = null;
+    private monitor: InstanceType<NativeModule['SystemAudioCapture']> | null = null;
 
     constructor(deviceId?: string | null) {
         super();
@@ -25,9 +24,10 @@ export class SystemAudioCapture extends EventEmitter {
         }
     }
 
+    /** The device rate, published by the native capture before its first chunk (48000 until then). */
     public getSampleRate(): number {
-        if (this.monitor && typeof this.monitor.get_sample_rate === 'function') {
-            const nativeRate = this.monitor.get_sample_rate();
+        if (this.monitor) {
+            const nativeRate = this.monitor.getSampleRate();
             if (nativeRate !== this.detectedSampleRate) {
                 console.log(`[SystemAudioCapture] Real native rate: ${nativeRate}`);
                 this.detectedSampleRate = nativeRate;
@@ -107,25 +107,6 @@ export class SystemAudioCapture extends EventEmitter {
                 }
                 this.emit('speech_ended');
             });
-
-            // getSampleRate MUST be called AFTER start() — background init updates
-            // the atomic once SCK/CoreAudio initialises (~5-7s). Reading before start()
-            // always returns the constructor default (48000), not the real hardware rate.
-            if (typeof this.monitor.get_sample_rate === 'function') {
-                // Poll until the background thread has published a non-default rate,
-                // or fall back after a short delay. Use a one-shot timer so we don't
-                // block the main thread.
-                const pollRate = () => {
-                    const rate = this.monitor?.get_sample_rate?.();
-                    if (rate && rate !== this.detectedSampleRate) {
-                        this.detectedSampleRate = rate;
-                        console.log(`[SystemAudioCapture] Detected sample rate: ${rate}Hz`);
-                    }
-                };
-                // Poll at 1s and 8s — covers both fast (CoreAudio) and slow (SCK) init.
-                setTimeout(pollRate, 1000);
-                setTimeout(pollRate, 8000);
-            }
 
             this.emit('start');
         } catch (error) {

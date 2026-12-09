@@ -9,6 +9,7 @@ type NativeAudioHealth = {
   lastSystemAudioChunkAt: number | null;
   lastThemTranscriptAt: number | null;
   lastError: string | null;
+  recording: boolean;
 };
 
 const fallbackStatus: NativeAudioHealth = {
@@ -19,6 +20,7 @@ const fallbackStatus: NativeAudioHealth = {
   lastSystemAudioChunkAt: null,
   lastThemTranscriptAt: null,
   lastError: null,
+  recording: false,
 };
 
 export function useMeetingAudio() {

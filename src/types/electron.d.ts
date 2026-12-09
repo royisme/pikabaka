@@ -181,6 +181,8 @@ export interface ElectronAPI {
     lastThemTranscriptAt: number | null;
     lastError: string | null;
     lastSpeechError: string | null;
+    /** The meeting's audio is being saved (Settings > Audio, Record meeting audio). */
+    recording: boolean;
   }>
 
   // Intelligence Mode IPC
