@@ -235,7 +235,9 @@ export function wireSystemAudio(appState: AppState): void {
   capture.on('data', (chunk: Buffer) => {
     state.lastSystemAudioChunkAt = Date.now();
     sendLag.timed('them', () => state.googleSTT?.write(chunk));
+    state.meetingRecording?.them.write(chunk, capture.getSampleRate());
   });
+  capture.on('start', () => state.meetingRecording?.them.markGap());
   capture.on('speech_ended', () => {
     state.googleSTT?.notifySpeechEnded?.();
     handleSpeakerSpeechEnded(appState, 'them');
@@ -250,9 +252,16 @@ export function wireSystemAudio(appState: AppState): void {
 export function wireMicrophone(appState: AppState): void {
   const state = appState;
   const capture = state.microphoneCapture!;
+  let recordingRate = 0; // read once per start: the microphone logs each rate read, and a start can change it
   capture.on('data', (chunk: Buffer) => {
     // Muted: silence of the same length goes on, so the speech service keeps its connection.
-    sendLag.timed('user', () => state.googleSTT_User?.write(state.microphoneMuted ? Buffer.alloc(chunk.length) : chunk));
+    const sent = state.microphoneMuted ? Buffer.alloc(chunk.length) : chunk;
+    sendLag.timed('user', () => state.googleSTT_User?.write(sent));
+    if (state.meetingRecording?.me) state.meetingRecording.me.write(sent, recordingRate ||= capture.getSampleRate());
+  });
+  capture.on('start', () => {
+    recordingRate = 0;
+    state.meetingRecording?.me?.markGap();
   });
   capture.on('speech_ended', () => {
     state.googleSTT_User?.notifySpeechEnded?.();

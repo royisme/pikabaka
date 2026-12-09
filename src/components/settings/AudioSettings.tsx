@@ -187,6 +187,8 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
     // Whether meetings transcribe the microphone at all; saved in the main process and read when a meeting starts.
     const { data: transcribeMicrophone = true, refetch: refetchTranscribeMicrophone } = useQuery<boolean>({ queryKey: ['microphone-transcription'], queryFn: () => window.electronAPI.getMicrophoneTranscription() });
     const setTranscribeMicrophone = (on: boolean) => { void window.electronAPI.setMicrophoneTranscription(on).then(() => refetchTranscribeMicrophone()); };
+    const { data: recordMeetingAudio = false, refetch: refetchRecordMeetingAudio } = useQuery<boolean>({ queryKey: ['record-meeting-audio'], queryFn: () => window.electronAPI.getRecordMeetingAudio() });
+    const setRecordMeetingAudio = (on: boolean) => { void window.electronAPI.setRecordMeetingAudio(on).then(() => refetchRecordMeetingAudio()); };
 
     // STT Provider settings
     const [sttProvider, setSttProvider] = useState<'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local'>('google');
@@ -362,6 +364,8 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
         setStoredSck,
         transcribeMicrophone,
         setTranscribeMicrophone,
+        recordMeetingAudio,
+        setRecordMeetingAudio,
     };
 }
 
@@ -405,6 +409,8 @@ export function renderAudioSettings(
         setStoredSck,
         transcribeMicrophone,
         setTranscribeMicrophone,
+        recordMeetingAudio,
+        setRecordMeetingAudio,
     } = state;
 
     return (
@@ -424,6 +430,15 @@ export function renderAudioSettings(
                     description="Off: only system audio is transcribed (the other side of a call or an online class) and meetings never open the microphone (the level meter here still tests it). Keep it on when the speaker is in the room with you. A meeting already running keeps its microphone until it ends."
                 >
                     <Switch label="Transcribe my microphone" checked={transcribeMicrophone} onChange={setTranscribeMicrophone} />
+                </SettingsRow>
+                <SettingsRow
+                    label="Record meeting audio"
+                    description="Saves what each meeting hears, and your microphone when it is transcribed, as WAV files on this computer (16 kHz, about 170 MB per side for 90 minutes), to replay a meeting and check its transcript and suggestions. Deleting a meeting deletes its recording. Applies from the next meeting."
+                >
+                    <div className="flex items-center gap-2">
+                        <button type="button" className={secondaryButton} onClick={() => void window.electronAPI.showRecordings()}>Show recordings</button>
+                        <Switch label="Record meeting audio" checked={recordMeetingAudio} onChange={setRecordMeetingAudio} />
+                    </div>
                 </SettingsRow>
                 <SettingsRow label="Input Level">
                     <div className="h-1.5 w-64 overflow-hidden rounded-full bg-bg-input">

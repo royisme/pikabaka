@@ -116,13 +116,14 @@ t.test('Google, explicit or legacy default, requires the saved service-account f
     t.end();
 });
 
-function meeting(t: Test, f: ReturnType<typeof pipeline>, settings: { transcribeMicrophone?: boolean } = {}) {
+function meeting(t: Test, f: ReturnType<typeof pipeline>, settings: { transcribeMicrophone?: boolean; recordMeetingAudio?: boolean } = {}, meetingId: string | null = null) {
     const permissionAsks: string[] = [];
+    const recordings: unknown[][] = [];
     const modules = [
         'helpers/WindowHelper', 'helpers/SettingsWindowHelper', 'helpers/ModelSelectorWindowHelper',
         'helpers/CropperWindowHelper', 'helpers/ScreenshotHelper', 'services/KeybindManager', 'helpers/ProcessingHelper',
         'IntelligenceManager', 'audio/SystemAudioCapture', 'audio/MicrophoneCapture', 'helpers/ThemeManager',
-        'rag/RAGManager', 'rag/embeddingConfig', 'db/DatabaseManager', 'agent/MeetingAgent', 'llm/index',
+        'rag/RAGManager', 'rag/embeddingConfig', 'agent/MeetingAgent', 'llm/index',
         'lib/auto-updater', 'lib/transcript-assembler', 'lib/transcript-translation', 'lib/tray-menu', 'helpers/stealth',
         'knowledge/KnowledgeOrchestrator', 'knowledge/KnowledgeDatabaseManager', 'services/CredentialsManager',
         'lib/verboseLog', 'services/OllamaManager',
@@ -135,6 +136,15 @@ function meeting(t: Test, f: ReturnType<typeof pipeline>, settings: { transcribe
         ...f.captures,
         [file('lib/audio-pipeline')]: f.audio,
         [file('services/SettingsManager')]: { SettingsManager: { getInstance: () => ({ get: (key: keyof typeof settings) => settings[key] }) } },
+        [file('db/DatabaseManager')]: { DatabaseManager: { getInstance: () => ({ getMeetingDetails: () => ({ startTimeMs: 1234 }) }) } },
+        [file('lib/meeting-recording')]: {
+            startRecording: (...args: unknown[]) => {
+                recordings.push(args);
+                return { them: { write: () => {}, markGap: () => {}, close: () => recordings.push(['closed', args[0]]) }, me: null };
+            },
+            stopRecording: (recording: { them: { close(): void } } | null) => recording?.them.close(),
+            deleteRecording: () => {},
+        },
         [file('lib/logging')]: { setupConsoleOverrides: () => {}, ensureMacMicrophoneAccess: async (context: string) => { permissionAsks.push(context); return true; } },
         [file('lib/lifecycle')]: { initializeApp: async () => {} },
         [file('agent/instance')]: { refreshGate: async () => {} },
@@ -145,12 +155,13 @@ function meeting(t: Test, f: ReturnType<typeof pipeline>, settings: { transcribe
     const state = Object.create(State.prototype) as AppState;
     const broadcasts: Array<{ channel: string; payload: unknown }> = [];
     Reflect.set(state, 'broadcast', (channel: string, payload: unknown) => broadcasts.push({ channel, payload }));
-    Reflect.set(state, 'intelligenceManager', { startMeeting: () => null, setMeetingMetadata: () => {} });
+    Reflect.set(state, 'intelligenceManager', { startMeeting: () => meetingId, setMeetingMetadata: () => {} });
+    Reflect.set(state, 'getMeetingAgent', () => ({ open: async () => {} }));
     Reflect.set(state, 'getWindowHelper', () => ({ getOverlayWindow: () => undefined, getLauncherWindow: () => undefined }));
     for (const name of ['setMicrophoneMuted', 'resetBufferedTranscriptTurns', 'broadcastMeetingState']) Reflect.set(state, name, () => {});
     Reflect.set(state, 'setMicrophoneOn', (on: boolean) => Reflect.set(state, 'microphoneOn', on));
     Reflect.set(state, 'interpreting', { reset: () => {} });
-    return { state, broadcasts, permissionAsks };
+    return { state, broadcasts, permissionAsks, recordings };
 }
 
 for (const [id, name] of [...services, ['google', 'Google Cloud']]) for (const devices of [false, true]) {
@@ -193,6 +204,25 @@ t.test('microphone transcription off: the meeting asks no microphone permission 
     t.notOk(state.microphoneCapture);
     t.notOk(state.googleSTT_User);
     t.same(broadcasts, []);
+});
+
+for (const record of [undefined, true]) {
+    t.test(`meeting audio is ${record ? '' : 'not '}recorded when Settings says ${record ? 'so' : 'nothing'}`, async t => {
+        const f = pipeline('deepgram', 'invented-key');
+        const { state, recordings } = meeting(t, f, { recordMeetingAudio: record, transcribeMicrophone: false }, 'meeting-1');
+        await state.startMeeting();
+        await new Promise(resolve => setTimeout(resolve, 20));
+        t.same(recordings, record ? [['meeting-1', 1234, false]] : [], 'from the meeting start, without the microphone it does not open');
+    });
+}
+
+t.test('a meeting started over a recorded one closes that recording first', async t => {
+    const f = pipeline('deepgram', 'invented-key');
+    const { state, recordings } = meeting(t, f, { recordMeetingAudio: true, transcribeMicrophone: false }, 'meeting-1');
+    await state.startMeeting();
+    await state.startMeeting();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    t.same(recordings, [['meeting-1', 1234, false], ['closed', 'meeting-1'], ['meeting-1', 1234, false]]);
 });
 
 t.test('microphone transcription off: a microphone kept from an earlier meeting is stopped, not started', async t => {

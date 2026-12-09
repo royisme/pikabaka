@@ -160,6 +160,9 @@ const api = {
   updateMeetingTitle: (id, title) => ipcRenderer.invoke("update-meeting-title", { id, title }),
   updateMeetingSummary: (id, updates) => ipcRenderer.invoke("update-meeting-summary", { id, updates }),
   deleteMeeting: (id) => ipcRenderer.invoke("delete-meeting", id),
+  getRecordMeetingAudio: () => ipcRenderer.invoke("get-record-meeting-audio"),
+  setRecordMeetingAudio: (on) => ipcRenderer.invoke("set-record-meeting-audio", on),
+  showRecordings: () => ipcRenderer.invoke("show-recordings"),
 
   onMeetingsUpdated: (callback) => on("meetings-updated", callback),
 

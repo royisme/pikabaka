@@ -20,6 +20,8 @@ export interface AppSettings {
     scenario?: Scenario;
     /** False: a meeting transcribes only system audio and never opens the microphone. A missing key means on. */
     transcribeMicrophone?: boolean;
+    /** True: each meeting saves its audio as WAV files for replay (lib/meeting-recording). A missing key means off. */
+    recordMeetingAudio?: boolean;
 }
 
 export function getPromptOverrides(): PromptOverrides {
