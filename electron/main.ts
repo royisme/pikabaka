@@ -118,6 +118,8 @@ export class AppState {
   private isMeetingActive: boolean = false; // Guard for session state leaks
   /** The microphone is muted by the user: the speech service gets silence instead of the microphone. Not saved; a new meeting starts unmuted. */
   public microphoneMuted: boolean = false;
+  /** Meetings open the microphone. Follows the saved setting, except that a running meeting keeps the value it started with; off means only system audio is transcribed. */
+  public microphoneOn: boolean = true;
   private endingMeeting: Promise<void> | undefined;
   private _isQuitting: boolean = false;
   public _verboseLogging: boolean = false;
@@ -133,6 +135,7 @@ export class AppState {
       : DEFAULT_TRANSCRIPT_ASSEMBLER_PROFILE;
     this._verboseLogging = settingsManager.get('verboseLogging') ?? false;
     setVerboseLoggingFlag(this._verboseLogging);
+    this.microphoneOn = settingsManager.get('transcribeMicrophone') ?? true;
     console.log(`[AppState] Initialized with isUndetectable=${this.isUndetectable}, verboseLogging=${this._verboseLogging}`);
 
     // 2. Initialize Helpers with loaded state
@@ -213,6 +216,11 @@ export class AppState {
 
   public setQuitting(value: boolean): void {
     this._isQuitting = value;
+  }
+
+  public setMicrophoneOn(on: boolean): void {
+    this.microphoneOn = on;
+    this.broadcast('microphone-on-changed', on);
   }
 
   public setMicrophoneMuted(muted: boolean): void {
@@ -393,7 +401,8 @@ export class AppState {
     await this.endingMeeting;
     console.log('[Main] Starting Meeting...', metadata);
 
-    if (!(await ensureMacMicrophoneAccess('meeting start'))) {
+    this.setMicrophoneOn(SettingsManager.getInstance().get('transcribeMicrophone') ?? true);
+    if (this.microphoneOn && !(await ensureMacMicrophoneAccess('meeting start'))) {
       const message = 'Microphone access denied. Please allow microphone access in System Settings.';
       this.broadcast('meeting-audio-error', message);
       throw new Error(message);
@@ -487,6 +496,7 @@ export class AppState {
     console.log('[Main] Ending Meeting...');
     const stoppedAtMs = Date.now();
     this.isMeetingActive = false; // Block new data immediately
+    this.microphoneOn = SettingsManager.getInstance().get('transcribeMicrophone') ?? true; // a change made during the meeting applies now
     this.interpreting.reset(); // No window survives the meeting; nothing more is spoken
     console.log(audioStats.summary());
     console.log(sendLag.summary());

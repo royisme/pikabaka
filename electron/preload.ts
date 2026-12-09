@@ -212,6 +212,10 @@ const api = {
   getMicrophoneMuted: () => ipcRenderer.invoke('get-microphone-muted'),
   setMicrophoneMuted: (muted) => ipcRenderer.invoke('set-microphone-muted', muted),
   onMicrophoneMutedChanged: (callback) => on('microphone-muted-changed', callback),
+  getMicrophoneTranscription: () => ipcRenderer.invoke('get-microphone-transcription'),
+  setMicrophoneTranscription: (on) => ipcRenderer.invoke('set-microphone-transcription', on),
+  getMicrophoneOn: () => ipcRenderer.invoke('get-microphone-on'),
+  onMicrophoneOnChanged: (callback) => on('microphone-on-changed', callback),
 
   onUndetectableChanged: (callback) => on('undetectable-changed', callback),
 

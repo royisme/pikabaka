@@ -18,6 +18,8 @@ export interface AppSettings {
     prompts?: PromptOverrides;
     /** The one active scenario set in Settings; a missing key means none. */
     scenario?: Scenario;
+    /** False: a meeting transcribes only system audio and never opens the microphone. A missing key means on. */
+    transcribeMicrophone?: boolean;
 }
 
 export function getPromptOverrides(): PromptOverrides {

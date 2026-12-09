@@ -21,6 +21,19 @@ export function registerSttHandlers(appState: AppState): void {
     return { success: true };
   });
 
+  // The saved choice to transcribe the microphone at all; a meeting reads it when it starts.
+  safeHandle("get-microphone-transcription", () => SettingsManager.getInstance().get('transcribeMicrophone') ?? true);
+
+  safeHandle("set-microphone-transcription", (_, on: boolean) => {
+    SettingsManager.getInstance().set('transcribeMicrophone', on === true);
+    // Between meetings it applies at once, so a speech-service change does not open the microphone.
+    if (!appState.getIsMeetingActive()) appState.setMicrophoneOn(on === true);
+    return { success: true };
+  });
+
+  // Whether the current meeting opened the microphone.
+  safeHandle("get-microphone-on", () => appState.microphoneOn);
+
   safeHandle("set-stt-provider", async (_, provider: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local') => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');

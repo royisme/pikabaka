@@ -25,6 +25,7 @@ function mainClass(t: Test) {
     const previous = events.map(event => process.listeners(event));
     const { AppState } = mockRequire(file('main'), {
         ...mocks,
+        [file('services/SettingsManager')]: { SettingsManager: { getInstance: () => ({ get: () => undefined }) } },
         electron: { app: { isPackaged: true } },
         [file('db/DatabaseManager')]: { DatabaseManager: { getInstance: () => ({ getMeetingDetails: () => undefined }) } },
         [file('lib/logging')]: { setupConsoleOverrides: () => {}, ensureMacMicrophoneAccess: async () => true },

@@ -184,6 +184,9 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
     const [inputDeviceNotFound, setInputDeviceNotFound] = useState(false);
     const [storedSck, setStoredSck] = useLocalStorageValue('useExperimentalSckBackend');
     const useExperimentalSck = storedSck === 'true';
+    // Whether meetings transcribe the microphone at all; saved in the main process and read when a meeting starts.
+    const { data: transcribeMicrophone = true, refetch: refetchTranscribeMicrophone } = useQuery<boolean>({ queryKey: ['microphone-transcription'], queryFn: () => window.electronAPI.getMicrophoneTranscription() });
+    const setTranscribeMicrophone = (on: boolean) => { void window.electronAPI.setMicrophoneTranscription(on).then(() => refetchTranscribeMicrophone()); };
 
     // STT Provider settings
     const [sttProvider, setSttProvider] = useState<'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local'>('google');
@@ -357,6 +360,8 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
         micLevel,
         useExperimentalSck,
         setStoredSck,
+        transcribeMicrophone,
+        setTranscribeMicrophone,
     };
 }
 
@@ -398,6 +403,8 @@ export function renderAudioSettings(
         micLevel,
         useExperimentalSck,
         setStoredSck,
+        transcribeMicrophone,
+        setTranscribeMicrophone,
     } = state;
 
     return (
@@ -411,6 +418,12 @@ export function renderAudioSettings(
                         setInputDeviceNotFound(false);
                         setPreferredInputId(id);
                     }, 'Default Microphone')}
+                </SettingsRow>
+                <SettingsRow
+                    label="Transcribe my microphone"
+                    description="Off: only system audio is transcribed (the other side of a call or an online class) and meetings never open the microphone (the level meter here still tests it). Keep it on when the speaker is in the room with you. A meeting already running keeps its microphone until it ends."
+                >
+                    <Switch label="Transcribe my microphone" checked={transcribeMicrophone} onChange={setTranscribeMicrophone} />
                 </SettingsRow>
                 <SettingsRow label="Input Level">
                     <div className="h-1.5 w-64 overflow-hidden rounded-full bg-bg-input">

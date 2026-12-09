@@ -134,6 +134,7 @@ async function setup(t: Test) {
         const { AppState: StateClass } = mockRequire(file('main'), {
             ...Object.fromEntries(modules.map(name => [file(name), {}])),
             [file('db/DatabaseManager')]: dbMock,
+            [file('services/SettingsManager')]: { SettingsManager: { getInstance: () => ({ get: () => undefined }) } },
             electron: { app: { isPackaged: true } },
             [file('lib/logging')]: { setupConsoleOverrides: () => {} },
             [file('lib/lifecycle')]: { initializeApp: async () => {} },

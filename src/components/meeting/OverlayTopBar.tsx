@@ -15,7 +15,8 @@ interface OverlayTopBarProps {
     onFixAudio: () => void;
     /** The microphone is muted: the other party is still heard and translated, the user's own voice is not sent. */
     microphoneMuted: boolean;
-    onToggleMicrophoneMute: () => void;
+    /** Absent when the meeting did not open the microphone: then there is no mute button. */
+    onToggleMicrophoneMute?: () => void;
     /** Interpreting state; the Talk control is shown only when the phase is not `off`. */
     interpreting?: InterpretingState;
     onToggleTalk?: () => void;
@@ -137,7 +138,7 @@ const OverlayTopBar: React.FC<OverlayTopBarProps> = ({
         ...(talk && onToggleTalk
             ? [{ key: 'talk', label: 'Talk', role: 'menuitemcheckbox', checked: talkListening, hint: talkKeys.length > 0 ? <KeyBadge keys={talkKeys} /> : undefined, onSelect: onToggleTalk, className: 'min-[560px]:hidden' } satisfies PopoverMenuItem]
             : []),
-        ...(interpreting?.phase === 'error' && onSetUpInterpreting
+        ...(talk?.phase === 'error' && onSetUpInterpreting
             ? [{ key: 'set-up-interpreting', label: 'Set up interpreting', onSelect: onSetUpInterpreting } satisfies PopoverMenuItem]
             : []),
         ...(hasRows && status.action === 'fix-audio'
@@ -213,16 +214,18 @@ const OverlayTopBar: React.FC<OverlayTopBarProps> = ({
                         <span className="hidden min-[560px]:inline">{interpretingLabel(talk)}</span>
                     </button>
                 )}
-                <button
-                    type="button"
-                    aria-pressed={microphoneMuted}
-                    aria-label={microphoneMuted ? 'Unmute microphone' : 'Mute microphone'}
-                    title={microphoneMuted ? 'Microphone muted. Click to unmute' : 'Mute microphone'}
-                    onClick={onToggleMicrophoneMute}
-                    className={`no-drag ${iconButton} ${microphoneMuted ? 'bg-state-danger-soft text-state-danger' : ''}`}
-                >
-                    {microphoneMuted ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
-                </button>
+                {onToggleMicrophoneMute && (
+                    <button
+                        type="button"
+                        aria-pressed={microphoneMuted}
+                        aria-label={microphoneMuted ? 'Unmute microphone' : 'Mute microphone'}
+                        title={microphoneMuted ? 'Microphone muted. Click to unmute' : 'Mute microphone'}
+                        onClick={onToggleMicrophoneMute}
+                        className={`no-drag ${iconButton} ${microphoneMuted ? 'bg-state-danger-soft text-state-danger' : ''}`}
+                    >
+                        {microphoneMuted ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
+                    </button>
+                )}
                 <PopoverMenu
                     label="More"
                     trigger={<MoreHorizontal className="h-4 w-4" aria-hidden="true" />}

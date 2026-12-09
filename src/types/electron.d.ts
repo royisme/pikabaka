@@ -238,6 +238,10 @@ export interface ElectronAPI {
   getMicrophoneMuted: () => Promise<boolean>;
   setMicrophoneMuted: (muted: boolean) => Promise<{ success: boolean }>;
   onMicrophoneMutedChanged: (callback: (muted: boolean) => void) => () => void;
+  getMicrophoneTranscription: () => Promise<boolean>;
+  setMicrophoneTranscription: (on: boolean) => Promise<{ success: boolean }>;
+  getMicrophoneOn: () => Promise<boolean>;
+  onMicrophoneOnChanged: (callback: (on: boolean) => void) => () => void;
   onModelChanged: (callback: (modelId: string) => void) => () => void;
 
   onOllamaPullProgress: (callback: (data: { status: string; percent: number }) => void) => () => void;

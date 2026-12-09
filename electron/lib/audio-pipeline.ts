@@ -271,7 +271,16 @@ export function setupSystemAudioPipeline(appState: AppState): void {
       wireSystemAudio(appState);
     }
 
-    if (!state.microphoneCapture) {
+    // Microphone off: a capture or stream kept from an earlier meeting must not start with this one.
+    if (!state.microphoneOn) {
+      state.microphoneCapture?.stop();
+      state.microphoneCapture = null;
+      state.googleSTT_User?.stop();
+      state.googleSTT_User?.removeAllListeners();
+      state.googleSTT_User = null;
+    }
+
+    if (state.microphoneOn && !state.microphoneCapture) {
       state.microphoneCapture = new MicrophoneCapture();
       wireMicrophone(appState);
     }
@@ -280,7 +289,7 @@ export function setupSystemAudioPipeline(appState: AppState): void {
       state.googleSTT = createSTTProvider(appState, 'them');
     }
 
-    if (!state.googleSTT_User) {
+    if (state.microphoneOn && !state.googleSTT_User) {
       state.googleSTT_User = createSTTProvider(appState, 'user');
     }
 
@@ -487,6 +496,7 @@ export async function reconfigureAudio(appState: AppState, inputDeviceId?: strin
     appState.microphoneCapture.stop();
     appState.microphoneCapture = null;
   }
+  if (!appState.microphoneOn) return;
 
   try {
     console.log('[Main] Initializing MicrophoneCapture...');
