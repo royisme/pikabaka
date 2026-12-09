@@ -232,10 +232,17 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
 export function wireSystemAudio(appState: AppState): void {
   const state = appState;
   const capture = state.systemAudioCapture!;
+  let sttRate = 0;
   capture.on('data', (chunk: Buffer) => {
     state.lastSystemAudioChunkAt = Date.now();
+    // The device rate is known only once the capture runs (a Bluetooth headset can be 16, 24, 44.1 or 48 kHz).
+    const rate = capture.getSampleRate();
+    if (rate !== sttRate) {
+      sttRate = rate;
+      state.googleSTT?.setSampleRate(rate);
+    }
     sendLag.timed('them', () => state.googleSTT?.write(chunk));
-    state.meetingRecording?.them.write(chunk, capture.getSampleRate());
+    state.meetingRecording?.them.write(chunk, rate);
   });
   capture.on('start', () => state.meetingRecording?.them.markGap());
   capture.on('speech_ended', () => {
@@ -447,6 +454,7 @@ export function getNativeAudioStatus(appState: AppState): {
   lastThemTranscriptAt: number | null;
   lastError: string | null;
   lastSpeechError: string | null;
+  recording: boolean;
 } {
   const state = appState;
   const now = Date.now();
@@ -464,6 +472,7 @@ export function getNativeAudioStatus(appState: AppState): {
     lastThemTranscriptAt: state.lastThemTranscriptAt,
     lastError: state.lastAudioPipelineError,
     lastSpeechError: state.lastSpeechError,
+    recording: !!(state.meetingRecording?.them.isOpen || state.meetingRecording?.me?.isOpen),
   };
 }
 

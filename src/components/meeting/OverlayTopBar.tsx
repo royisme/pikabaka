@@ -12,6 +12,8 @@ interface OverlayTopBarProps {
     status: AudioStatus;
     /** True when the transcript area shows rows: then the chip carries the status words; otherwise the area's own line does. */
     hasRows: boolean;
+    /** The meeting's audio is being saved: a red light, no words. */
+    recording?: boolean;
     onFixAudio: () => void;
     /** The microphone is muted: the other party is still heard and translated, the user's own voice is not sent. */
     microphoneMuted: boolean;
@@ -89,6 +91,7 @@ export function languageMenuItems(input: LanguageMenuInput): PopoverMenuItem[] {
 const OverlayTopBar: React.FC<OverlayTopBarProps> = ({
     status,
     hasRows,
+    recording,
     onFixAudio,
     microphoneMuted,
     onToggleMicrophoneMute,
@@ -200,6 +203,9 @@ const OverlayTopBar: React.FC<OverlayTopBarProps> = ({
             )}
 
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                {recording && (
+                    <span role="img" aria-label="Recording meeting audio" title="Recording meeting audio" data-recording="true" className="mx-1 h-2 w-2 shrink-0 rounded-full bg-state-danger" />
+                )}
                 {talk && onToggleTalk && (
                     <button
                         type="button"

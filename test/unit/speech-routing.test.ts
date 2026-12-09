@@ -225,6 +225,26 @@ t.test('a meeting started over a recorded one closes that recording first', asyn
     t.same(recordings, [['meeting-1', 1234, false], ['closed', 'meeting-1'], ['meeting-1', 1234, false]]);
 });
 
+t.test('system audio: the speech stream and the recording take the device rate the capture reports with its audio', t => {
+    const f = pipeline('deepgram', 'invented-key');
+    const capture = new EventEmitter() as EventEmitter & { getSampleRate(): number };
+    let deviceRate = 24000; // a Bluetooth headset while its microphone is in use
+    capture.getSampleRate = () => deviceRate;
+    const calls: unknown[][] = [];
+    const state = {
+        systemAudioCapture: capture,
+        googleSTT: { setSampleRate: (rate: number) => calls.push(['rate', rate]), write: () => calls.push(['write']) },
+        meetingRecording: { them: { write: (_: Buffer, rate: number) => calls.push(['record', rate]) } },
+    } as unknown as AppState;
+    f.audio.wireSystemAudio(state);
+    capture.emit('data', Buffer.alloc(4));
+    capture.emit('data', Buffer.alloc(4));
+    deviceRate = 48000; // the headset back to music
+    capture.emit('data', Buffer.alloc(4));
+    t.same(calls, [['rate', 24000], ['write'], ['record', 24000], ['write'], ['record', 24000], ['rate', 48000], ['write'], ['record', 48000]]);
+    t.end();
+});
+
 t.test('microphone transcription off: a microphone kept from an earlier meeting is stopped, not started', async t => {
     const f = pipeline('deepgram', 'invented-key');
     const { state, permissionAsks } = meeting(t, f, { transcribeMicrophone: false });

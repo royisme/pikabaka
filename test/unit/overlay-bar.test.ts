@@ -81,6 +81,13 @@ t.test('order: status, Translate, languages, then microphone, More, Hide, Stop l
   t.same(at, [...at].sort((a, b) => a - b));
 });
 
+t.test('a recorded meeting shows a red light before the microphone, with no words; otherwise none', async (t) => {
+  const html = bar({ recording: true });
+  t.match(html, /<span role="img" aria-label="Recording meeting audio" title="Recording meeting audio" data-recording="true" class="[^"]*bg-state-danger[^"]*"><\/span>/);
+  t.ok(html.indexOf('data-recording') < html.indexOf('aria-label="Mute microphone"'));
+  t.notMatch(bar(), /data-recording/);
+});
+
 t.test('a meeting without the microphone shows no mute button and no Talk', async (t) => {
   const html = bar({ onToggleMicrophoneMute: undefined, interpreting: { phase: 'idle' }, onToggleTalk: undefined });
   t.notMatch(html, /aria-label="(Mute|Unmute) microphone"/);

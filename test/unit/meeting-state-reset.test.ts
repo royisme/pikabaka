@@ -181,7 +181,7 @@ const interfaceStubs = {
         translationEnabled: false, translationConfigured: false, theirLanguage: 'english-us', myLanguage: 'english-us',
         targetLanguage: 'chinese', languageOptions: [], saveTranslationSettings: () => {}, changeSpokenLanguage: () => {},
     }) },
-    [at('src/hooks/useMeetingAudio.ts')]: { useMeetingAudio: () => ({ audioStatusInput: {}, setManualTranscript: () => {}, setVoiceInput: () => {} }) },
+    [at('src/hooks/useMeetingAudio.ts')]: { useMeetingAudio: () => ({ audioStatusInput: {}, nativeAudioHealth: { recording: false }, setManualTranscript: () => {}, setVoiceInput: () => {} }) },
     [at('src/lib/overlayAppearance.ts')]: { getDefaultOverlayOpacity: () => 0.85, getOverlayAppearance: () => ({}) },
     [at('src/lib/answerScroll.ts')]: { isNearBottom: () => true, nextScrollAction: () => 'none' },
     [at('src/lib/transcriptDisplay.ts')]: { toggleOriginal: (mode: string) => mode },

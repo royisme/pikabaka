@@ -396,6 +396,7 @@ export class AppState {
     lastThemTranscriptAt: number | null;
     lastError: string | null;
     lastSpeechError: string | null;
+    recording: boolean;
   } {
     return getNativeAudioStatusFn(this)
   }

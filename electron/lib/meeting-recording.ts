@@ -78,6 +78,11 @@ export class WavRecorder {
         }
     }
 
+    /** False once closed, also after a write error stopped it. */
+    get isOpen(): boolean {
+        return this.fd !== null;
+    }
+
     /** The capture stopped and starts again (a device or service change): the next chunk goes at the wall clock. */
     markGap(): void {
         this.lastWasSilence = true;
