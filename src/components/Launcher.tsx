@@ -37,7 +37,6 @@ const Launcher: React.FC<LauncherProps> = ({
     const { data: isMeetingActive = false } = useQuery<boolean>({ queryKey: ['meeting-active'], queryFn: async () => (await window.electronAPI?.getMeetingActive?.()) ?? false });
 
     const [selectedMeeting, setSelectedMeeting] = useState<Meeting | null>(null);
-    const [forwardMeeting, setForwardMeeting] = useState<Meeting | null>(null);
     // The top field filters the list on the list page; on a record page it has its own text, so the filter survives a visit.
     const [query, setQuery] = useState('');
     const [detailQuery, setDetailQuery] = useState('');
@@ -108,7 +107,6 @@ const Launcher: React.FC<LauncherProps> = ({
         return <div className="p-10 text-white">Error: Electron API not initialized. Check preload script.</div>;
     }
     const handleOpenMeeting = async (meeting: Meeting) => {
-        setForwardMeeting(null);
         console.log('[Launcher] Opening meeting:', meeting.id);
         try {
             const fullMeeting = await window.electronAPI?.getMeetingDetails?.(meeting.id);
@@ -139,25 +137,15 @@ const Launcher: React.FC<LauncherProps> = ({
         handleMenuToggle(null);
     };
     const handleBack = () => {
-        setForwardMeeting(selectedMeeting);
         updateSelectedMeeting(null);
         // A title renamed on the record page is not broadcast; pick it up on the way back.
         void refetchMeetings();
-    };
-    const handleForward = () => {
-        if (forwardMeeting) {
-            updateSelectedMeeting(forwardMeeting);
-            setForwardMeeting(null);
-        }
     };
     return (
         <div className="flex h-full w-full flex-col overflow-hidden bg-bg-primary font-sans text-text-primary selection:bg-accent-secondary/30">
             <LauncherHeader
                 meetings={meetings}
                 selectedMeeting={selectedMeeting}
-                forwardMeeting={forwardMeeting}
-                onBack={handleBack}
-                onForward={handleForward}
                 onOpenSettings={() => onOpenSettings()}
                 isMeetingActive={isMeetingActive}
                 onStartPika={() => {
