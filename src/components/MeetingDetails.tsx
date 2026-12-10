@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { ArrowUp, Copy, Check, Languages, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Copy, Check, Languages, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import MeetingChatOverlay from './MeetingChatOverlay';
 import EditableTextBlock from './EditableTextBlock';
@@ -31,7 +31,7 @@ interface MeetingDetailsProps {
     onOpenSettings: () => void;
 }
 
-const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting }) => {
+const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting, onBack }) => {
     // We need local state for the meeting object to reflect optimistic updates
     const [meeting, setMeeting] = useState<Meeting>(initialMeeting);
     const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>('summary');
@@ -214,6 +214,10 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                     transition={{ delay: 0.1, duration: 0.3 }}
                     className="max-w-4xl mx-auto px-8 py-8"
                 >
+                    <button onClick={onBack} aria-label="Back to My Pika" className="-ml-1 mb-3 flex items-center gap-1 rounded-md px-1 py-0.5 text-[13px] text-text-tertiary transition-colors hover:text-text-primary">
+                        <ArrowLeft size={14} aria-hidden="true" />
+                        My Pika
+                    </button>
                     {/* Date line and title */}
                     <div className="mb-5">
                         <div className="text-[13px] text-text-tertiary">
