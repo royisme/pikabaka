@@ -30,8 +30,11 @@ export async function fetchSttModels(provider: SttModelProvider, apiKey: string)
             const response = await axios.get(url, { headers: { Authorization: `Bearer ${key}` }, timeout: TIMEOUT_MS });
             return only((response.data?.data ?? []).map((m: { id?: string }) => m.id), id => /whisper|transcribe/i.test(id));
         }
-        // Live transcription is one model family; an id can also be typed.
-        if (provider === 'gemini') return [{ id: 'gemini-3.5-transcribe-live', label: 'gemini-3.5-transcribe-live' }];
+        if (provider === 'gemini') {
+            // Only the live models stream; the file models (gemini-transcribe-1) cannot follow a meeting.
+            const response = await axios.get('https://generativelanguage.googleapis.com/v1beta/models', { headers: { 'x-goog-api-key': key }, params: { pageSize: 1000 }, timeout: TIMEOUT_MS });
+            return only((response.data?.models ?? []).map((m: { name?: string }) => m.name?.replace(/^models\//, '')), id => /transcribe-live/.test(id));
+        }
         // /v1/models lists text-to-speech models only; these are the realtime recognizer's ids in the ElevenLabs
         // models page. Another id can be typed.
         if (provider === 'elevenlabs') return ['scribe_v2_realtime', 'scribe_v3_live'].map(id => ({ id, label: id }));
@@ -40,7 +43,8 @@ export async function fetchSttModels(provider: SttModelProvider, apiKey: string)
         return only(list.map((m: { id?: string; name?: string }) => m.id ?? m.name), id => /stt|rt|transcri/i.test(id));
     } catch (error) {
         const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-        if (status === 401 || status === 403) throw new Error('The service refused the key');
+        // Gemini answers a bad key with 400.
+        if (status === 401 || status === 403 || (provider === 'gemini' && status === 400)) throw new Error('The service refused the key');
         if (status === 404) throw new Error('The service does not list models here; type the model id instead');
         if (status) throw new Error(`The service answered with an error (${status})`);
         throw new Error('The service could not be reached');
