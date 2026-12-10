@@ -173,7 +173,7 @@ const Launcher: React.FC<LauncherProps> = ({
                 <AnimatePresence mode="wait">
                     {selectedMeeting ? (
                         <motion.div key="details" className="flex-1 overflow-hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
-                            <MeetingDetails meeting={selectedMeeting} onBack={handleBack} onOpenSettings={onOpenSettings} />
+                            <MeetingDetails key={selectedMeeting.id} meeting={selectedMeeting} onBack={handleBack} onOpenSettings={onOpenSettings} />
                         </motion.div>
                     ) : (
                         <motion.div key="launcher" className="flex flex-1 flex-col overflow-hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
