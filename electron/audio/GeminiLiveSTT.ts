@@ -13,7 +13,7 @@ import { EventEmitter } from 'events';
 import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from '@google/genai';
 import { RECOGNITION_LANGUAGES } from '../config/languages';
 
-const DEFAULT_MODEL = 'gemini-3.5-transcribe-live';
+const DEFAULT_MODEL = 'gemini-transcribe-live-1';
 const TARGET_RATE = 16000;
 const SEND_SAMPLES = 1600; // 100 ms
 const MAX_FILL_MS = 1000;

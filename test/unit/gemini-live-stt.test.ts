@@ -39,7 +39,7 @@ t.test('48 kHz audio is sent as 16 kHz in 100 ms pieces and the language is a hi
     stt.setRecognitionLanguage('french');
     stt.start();
     await ready();
-    t.equal(connects[0].model, 'gemini-3.5-transcribe-live');
+    t.equal(connects[0].model, 'gemini-transcribe-live-1');
     t.same(connects[0].config.inputAudioTranscription.languageCodes, ['fr']);
     const tone = Buffer.alloc(4800 * 2);
     for (let i = 0; i < 4800; i++) tone.writeInt16LE(Math.round(Math.sin(i / 8) * 8000), i * 2);
@@ -50,8 +50,19 @@ t.test('48 kHz audio is sent as 16 kHz in 100 ms pieces and the language is a hi
     stt.stop();
 });
 
-t.test('the Gemini model list is its one live transcription model, without asking another service', async t => {
-    t.same(await fetchSttModels('gemini', 'invented-key'), [{ id: 'gemini-3.5-transcribe-live', label: 'gemini-3.5-transcribe-live' }]);
+t.test('the Gemini model list is the live transcription models the service lists', async t => {
+    const asked: Array<{ url: string; key: string }> = [];
+    const { fetchSttModels: fetchFrom } = mockRequire(path.resolve('electron/utils/sttModels.ts'), {
+        axios: {
+            get: async (url: string, options: { headers: Record<string, string> }) => {
+                asked.push({ url, key: options.headers['x-goog-api-key'] });
+                return { data: { models: [{ name: 'models/invented-transcribe-live-2' }, { name: 'models/invented-transcribe-2' }, { name: 'models/invented-chat' }] } };
+            },
+            isAxiosError: () => false,
+        },
+    }) as { fetchSttModels: typeof fetchSttModels };
+    t.same(await fetchFrom('gemini', 'invented-key'), [{ id: 'invented-transcribe-live-2', label: 'invented-transcribe-live-2' }]);
+    t.same(asked, [{ url: 'https://generativelanguage.googleapis.com/v1beta/models', key: 'invented-key' }]);
 });
 
 t.test('the end of speech closes the turn once, and only when speech was sent', async t => {
