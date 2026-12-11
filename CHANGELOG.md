@@ -1,5 +1,50 @@
 # Changelog
 
+## [3.6.0](https://github.com/royisme/pikabaka/compare/v3.5.0...v3.6.0) (2026-12-11)
+
+
+### Features
+
+* **audio:** classroom listening: mic-off switch and a local speech server ([#149](https://github.com/royisme/pikabaka/issues/149)) ([381c19c](https://github.com/royisme/pikabaka/commit/381c19c23d9ec4cb7147b14290279841413fd450))
+* **audio:** record meeting audio for replay ([#150](https://github.com/royisme/pikabaka/issues/150)) ([dc81e1d](https://github.com/royisme/pikabaka/commit/dc81e1dff5580a3086b322c7183003bbc9f7cfb5))
+* **cards:** proactive cards have a model of their own ([9bc3d63](https://github.com/royisme/pikabaka/commit/9bc3d630b3a306bc14da5e8cbd748b7b70085abe))
+* **launcher:** back to the list from inside the meeting page ([#153](https://github.com/royisme/pikabaka/issues/153)) ([6d9e834](https://github.com/royisme/pikabaka/commit/6d9e834146d24611d7efc4b7fab707f13ba00700))
+* **launcher:** meeting records read like notes ([310971d](https://github.com/royisme/pikabaka/commit/310971d71912110830a9c03be22fbb3c3bf91f2b))
+* **launcher:** one search field that filters the meeting list ([fb5a187](https://github.com/royisme/pikabaka/commit/fb5a1872f529fc85da3d9accf0c2d4566e6d85c4))
+* **menus:** Mac-style app, tray and right-click menus; no startup splash ([8d10d4d](https://github.com/royisme/pikabaka/commit/8d10d4d4a5cac450e87515561fe9e38b9ac20678))
+* **overlay:** a red light while the meeting is recorded ([#152](https://github.com/royisme/pikabaka/issues/152)) ([bb5eb43](https://github.com/royisme/pikabaka/commit/bb5eb43e0417a5f6ffb4fc2d64bbe44aac737c65))
+* **overlay:** a shorter top bar with one language button ([6e4b458](https://github.com/royisme/pikabaka/commit/6e4b458c6688a5df6d9db6e30e7b41794a9b700e))
+* **settings:** a Get Ready check for meetings ([2439913](https://github.com/royisme/pikabaka/commit/2439913ca942de00084b15631393dd27344457d0))
+* **settings:** every pane uses the shared controls ([5926c9b](https://github.com/royisme/pikabaka/commit/5926c9b01768c53ddcf8466bb4a627aafa3150cb))
+* **settings:** one control set, General and Models as rows ([60aa568](https://github.com/royisme/pikabaka/commit/60aa568656e2283fc194e69aa1f9fba687f2c18a))
+* **settings:** Settings is its own window with panes; the quick popup is gone ([d01cf72](https://github.com/royisme/pikabaka/commit/d01cf729e1222fab41c485c9797b89ca13f6d048))
+* **stt:** Gemini Transcribe Live 1, and the Gemini model list from the service ([#154](https://github.com/royisme/pikabaka/issues/154)) ([451888e](https://github.com/royisme/pikabaka/commit/451888ef9af7294d53317d7059663ee391dc7037))
+* **stt:** the Google Cloud speech model can be changed, and ElevenLabs lists scribe_v3_live ([19e7f91](https://github.com/royisme/pikabaka/commit/19e7f9170dcd5f2423e6820dc4d00b02b4528db9))
+* **ui:** use the system font only ([0ec3341](https://github.com/royisme/pikabaka/commit/0ec33410e894a44d5d31df61fd791189a36758dd))
+
+
+### Bug Fixes
+
+* **agent:** the screenshot tool is for questions about the screen only ([a71aac5](https://github.com/royisme/pikabaka/commit/a71aac532a3d49e26bdfe19537a3eea61a77d5c3))
+* **audio:** keep Gemini Live closed after speech ends until speech resumes ([8f71de7](https://github.com/royisme/pikabaka/commit/8f71de7aa182eb1df14f860b94da1481cf8de078))
+* **cards:** a host that refuses the reasoning request still gets a card ([a1de05e](https://github.com/royisme/pikabaka/commit/a1de05e5435ef1abd184fd1514c16fd2de235091))
+* **cards:** proactive cards survive thinking models, and every card says what became of it ([0d041f4](https://github.com/royisme/pikabaka/commit/0d041f491584dce2ec88072561034ee5f7e5f9c4))
+* **launcher:** the meeting list shares the title's column ([c7fc473](https://github.com/royisme/pikabaka/commit/c7fc4736dd05d0db6f956e13a622b0e6df80b5d3))
+* **menus:** overlay item names its action, messages name the real settings panes ([3bf65bb](https://github.com/royisme/pikabaka/commit/3bf65bb28d4926ca4294d7025bd950f685f57a41))
+* **menus:** the overlay item does what its label says ([6300918](https://github.com/royisme/pikabaka/commit/6300918855b3fe61e9566a7deecef3c5c6e7aa62))
+* **overlay:** the meeting window has a drag handle across its full width ([3d302c8](https://github.com/royisme/pikabaka/commit/3d302c8eeb602afe08506ff632380d040c4dd36d))
+* **stt:** a rejected speech request stops reconnecting ([2a5cc65](https://github.com/royisme/pikabaka/commit/2a5cc65771717c8248e0f3686ab2e7692d16796c))
+* **stt:** a REST speech error carries the service text ([be0f212](https://github.com/royisme/pikabaka/commit/be0f21200de9d8f83c58ba3623f8a437aee2be0b))
+* **stt:** ElevenLabs audio chunks carry the fields the API requires ([bbcd609](https://github.com/royisme/pikabaka/commit/bbcd609ca7759ad3e9c9276890818217623fe7d7))
+* **transcript:** persist trailing unfinalized interim when a meeting ends ([e9f714b](https://github.com/royisme/pikabaka/commit/e9f714b217bc7b2d84726fac229910de2b02eeed))
+* **window:** Pika keeps its Dock icon and stays in the app switcher ([b56d4f9](https://github.com/royisme/pikabaka/commit/b56d4f99653a9c368b5541914a35d579b52b315e))
+
+
+### Refactoring
+
+* **ipc:** remove IPC entries nothing calls and the code only they reached ([63f6403](https://github.com/royisme/pikabaka/commit/63f640334c8b3664d8c7d875878a4594df76d92e))
+* **native:** remove the license functions from the audio module ([d5281ad](https://github.com/royisme/pikabaka/commit/d5281ad191a14bd693c561e856098c396b183eb3))
+
 ## [3.5.0](https://github.com/royisme/pikabaka/compare/v3.4.0...v3.5.0) (2026-11-12)
 
 
