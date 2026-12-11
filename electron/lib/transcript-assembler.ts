@@ -109,6 +109,15 @@ export function isSupersededRevision(
 /** Text a model corrected, as the recognizer heard it, by segment. Shown on hover, never stored. */
 const correctedOriginals = new Map<string, { revision: number; text: string }>();
 
+interface PendingInterimTranscript {
+  text: string;
+  startedAt: number;
+  updatedAt: number;
+}
+
+/** Latest unfinalized interim text per speaker, kept so stopping mid-utterance still saves it. */
+const pendingInterims = new WeakMap<AppState, Partial<Record<TranscriptSpeaker, PendingInterimTranscript>>>();
+
 /** What the renderer receives as 'native-audio-transcript'; a live line has no segmentId. */
 export interface NativeAudioTranscriptPayload {
   speaker: TranscriptSpeaker;
@@ -262,12 +271,27 @@ function flushWhenQuiet(appState: AppState, speaker: TranscriptSpeaker): void {
 }
 
 /** Words that are not final yet were heard: the turn being assembled is still going on. */
-export function noteTranscriptActivity(appState: AppState, speaker: TranscriptSpeaker, timestamp: number): void {
+export function noteTranscriptActivity(appState: AppState, speaker: TranscriptSpeaker, timestamp: number, text?: string): void {
+  if (text !== undefined) {
+    const normalized = normalizeTranscriptText(appState, text);
+    if (normalized) {
+      const entry = pendingInterims.get(appState) ?? {};
+      const prev = entry[speaker];
+      entry[speaker] = { text: normalized, startedAt: prev?.startedAt ?? timestamp, updatedAt: timestamp };
+      pendingInterims.set(appState, entry);
+    }
+  }
   const buffer = appState.transcriptTurnBuffers[speaker] as BufferedTranscriptTurn | null;
   if (!buffer) return;
   buffer.lastActivityAt = timestamp;
   // The silence that ends a turn is counted from the last words heard, not from the last final.
   buffer.lastUpdatedAt = Math.max(buffer.lastUpdatedAt, timestamp);
+}
+
+export function clearPendingInterimTranscript(appState: AppState, speaker: TranscriptSpeaker): void {
+  const entry = pendingInterims.get(appState);
+  if (!entry) return;
+  delete entry[speaker];
 }
 
 /** The words of the turn being assembled, which are final but not yet in a row. */
@@ -288,6 +312,7 @@ export function bufferFinalTranscriptChunk(
   const thresholds = getTranscriptAssemblerThresholds(appState);
   const normalizedText = normalizeTranscriptText(appState, text);
   if (!normalizedText) return;
+  clearPendingInterimTranscript(appState, speaker);
 
   let buffer = state.transcriptTurnBuffers[speaker] as BufferedTranscriptTurn | null;
   if (buffer && timestamp - buffer.lastUpdatedAt > thresholds.maxSilenceBeforeNewTurnMs) {
@@ -369,11 +394,29 @@ function recordTranscriptTurn(appState: AppState, speaker: TranscriptSpeaker, tu
 
 export function resetBufferedTranscriptTurns(appState: AppState): void {
   const state = appState;
+  const interims = pendingInterims.get(appState);
+  pendingInterims.delete(appState);
   for (const speaker of Object.keys(state.transcriptTurnBuffers) as TranscriptSpeaker[]) {
     const buffer = state.transcriptTurnBuffers[speaker] as BufferedTranscriptTurn | null;
+    const interim = interims?.[speaker] ?? null;
     // A turn still being assembled is written as it stands, so stopping or reconfiguring audio loses nothing.
-    const pendingText = buffer ? normalizeTranscriptText(appState, buffer.text) : '';
-    if (buffer && pendingText) recordTranscriptTurn(appState, speaker, buffer, pendingText);
+    if (buffer) {
+      const baseText = normalizeTranscriptText(appState, buffer.text);
+      const pendingText = interim ? mergeTranscriptText(appState, baseText, interim.text) : baseText;
+      if (pendingText) recordTranscriptTurn(appState, speaker, buffer, pendingText);
+    } else if (interim) {
+      const lf = state.lastFlushedTranscriptTurns[speaker] as FlushedTranscriptTurn | null;
+      const thresholds = getTranscriptAssemblerThresholds(appState);
+      if (lf && shouldReopenFlushedTurn(lf, interim.updatedAt, thresholds)) {
+        const merged = mergeTranscriptText(appState, lf.text, interim.text);
+        if (merged && merged !== normalizeTranscriptText(appState, lf.text)) {
+          recordTranscriptTurn(appState, speaker, { segmentId: lf.segmentId, revision: lf.revision + 1, startedAt: lf.startedAt }, merged);
+          lf.text = merged;
+        }
+      } else {
+        recordTranscriptTurn(appState, speaker, { segmentId: createTranscriptSegmentId(appState, speaker, interim.startedAt), revision: 1, startedAt: interim.startedAt }, interim.text);
+      }
+    }
     if (buffer?.flushTimer) {
       clearTimeout(buffer.flushTimer);
     }

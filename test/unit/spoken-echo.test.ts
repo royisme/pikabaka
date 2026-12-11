@@ -47,7 +47,7 @@ function pipeline() {
             bufferFinalTranscriptChunk: (_s: unknown, _sp: string, text: string) => { buffered.push(text); },
             emitNativeAudioTranscript: (_s: unknown, row: { text: string }) => { buffered.push(row.text); },
             getBufferedTranscriptText: () => '', mergeTranscriptText: (_s: unknown, _a: string, b: string) => b,
-            handleSpeakerSpeechEnded: () => {}, noteTranscriptActivity: () => {}, resetBufferedTranscriptTurns: () => {},
+            handleSpeakerSpeechEnded: () => {}, noteTranscriptActivity: () => {}, clearPendingInterimTranscript: () => {}, resetBufferedTranscriptTurns: () => {},
         },
         [file('lib/transcript-translation')]: {},
     }) as typeof import('../../electron/lib/audio-pipeline');

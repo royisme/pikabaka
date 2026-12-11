@@ -1,5 +1,13 @@
 import t from 'tap';
-import { resetBufferedTranscriptTurns, type BufferedTranscriptTurn } from '../electron/lib/transcript-assembler';
+import type { AppState } from '../electron/main';
+import {
+  bufferFinalTranscriptChunk,
+  clearPendingInterimTranscript,
+  noteTranscriptActivity,
+  resetBufferedTranscriptTurns,
+  type BufferedTranscriptTurn,
+  type FlushedTranscriptTurn,
+} from '../electron/lib/transcript-assembler';
 
 type Recorded = { segmentId: string; revision: number; speaker: string; text: string; timestampMs: number };
 
@@ -7,9 +15,10 @@ function fakeAppState(buffers: { them: BufferedTranscriptTurn | null; user: Buff
   const recorded: Recorded[] = [];
   const state = {
     transcriptTurnBuffers: buffers,
-    lastFlushedTranscriptTurns: { them: null, user: null },
+    lastFlushedTranscriptTurns: { them: null as FlushedTranscriptTurn | null, user: null as FlushedTranscriptTurn | null },
     transcriptSegmentRevisions: new Map<string, number>(),
     recentTranslatedTurns: [] as unknown[],
+    getRAGManager: () => null,
     recordTranscriptSegment: (segment: Recorded) => { recorded.push(segment); },
   };
   return { state, recorded };
@@ -40,4 +49,103 @@ t.test('a reset with nothing pending, or only whitespace, writes nothing', async
   const { state, recorded } = fakeAppState({ them: turn({ text: '   ' }), user: null });
   resetBufferedTranscriptTurns(state as any);
   t.same(recorded, []);
+});
+
+t.test('a reset records trailing unfinalized interim text with no buffer and clears it', async (t) => {
+  const { state, recorded } = fakeAppState({ them: null, user: null });
+  const appState = state as unknown as AppState;
+  noteTranscriptActivity(appState, 'them', 1200, '  Invented first ');
+  noteTranscriptActivity(appState, 'them', 1500, 'Invented first line so far');
+  resetBufferedTranscriptTurns(appState);
+
+  t.equal(recorded.length, 1);
+  t.equal(recorded[0].speaker, 'them');
+  t.equal(recorded[0].revision, 1);
+  t.equal(recorded[0].text, 'Invented first line so far');
+  t.equal(recorded[0].timestampMs, 1200);
+  t.match(recorded[0].segmentId, /^seg_1200_/);
+
+  resetBufferedTranscriptTurns(appState);
+  t.equal(recorded.length, 1, 'second reset writes nothing after interim was cleared');
+});
+
+t.test('a reset merges buffered final text with trailing interim without duplicating overlap', async (t) => {
+  const { state, recorded } = fakeAppState({
+    them: turn({ segmentId: 'seg_buf', revision: 2, startedAt: 2000, text: 'Invented team agreed on three sites' }),
+    user: null,
+  });
+  const appState = state as unknown as AppState;
+  noteTranscriptActivity(appState, 'them', 2400, 'agreed on three sites by Friday');
+  resetBufferedTranscriptTurns(appState);
+
+  t.same(recorded, [
+    {
+      segmentId: 'seg_buf',
+      revision: 2,
+      speaker: 'them',
+      text: 'Invented team agreed on three sites by Friday',
+      timestampMs: 2000,
+    },
+  ]);
+});
+
+t.test('finalizing or explicitly clearing a speaker drops superseded interim before reset', async (t) => {
+  const { state, recorded } = fakeAppState({ them: null, user: null });
+  const appState = state as unknown as AppState;
+  noteTranscriptActivity(appState, 'them', 3000, 'Invented draft line');
+  bufferFinalTranscriptChunk(appState, 'them', 'Invented final line.', 3200, 0.95);
+  noteTranscriptActivity(appState, 'user', 3300, 'Invented echo line');
+  clearPendingInterimTranscript(appState, 'user');
+  resetBufferedTranscriptTurns(appState);
+
+  t.equal(recorded.length, 1, 'only the finalized turn is recorded, no duplicated interim');
+  t.equal(recorded[0].speaker, 'them');
+  t.equal(recorded[0].text, 'Invented final line.');
+});
+
+t.test('trailing interim reopens a recent non-sentence flushed turn on reset and skips duplicate upsert', async (t) => {
+  const { state, recorded } = fakeAppState({ them: null, user: null });
+  const appState = state as unknown as AppState;
+  state.lastFlushedTranscriptTurns.them = {
+    segmentId: 'seg_flushed',
+    text: 'Invented rollout starts',
+    startedAt: 4000,
+    lastUpdatedAt: 4500,
+    flushedAt: 4500,
+    confidence: 0.9,
+    revision: 1,
+    endedSentence: false,
+    ragFed: false,
+    sealTimer: null,
+  };
+  noteTranscriptActivity(appState, 'them', 5000, 'Invented rollout starts next Tuesday');
+  resetBufferedTranscriptTurns(appState);
+
+  t.same(recorded, [
+    {
+      segmentId: 'seg_flushed',
+      revision: 2,
+      speaker: 'them',
+      text: 'Invented rollout starts next Tuesday',
+      timestampMs: 4000,
+    },
+  ]);
+
+  const { state: stateDup, recorded: recordedDup } = fakeAppState({ them: null, user: null });
+  const appStateDup = stateDup as unknown as AppState;
+  stateDup.lastFlushedTranscriptTurns.them = {
+    segmentId: 'seg_flushed_dup',
+    text: 'Invented rollout starts',
+    startedAt: 6000,
+    lastUpdatedAt: 6500,
+    flushedAt: 6500,
+    confidence: 0.9,
+    revision: 1,
+    endedSentence: false,
+    ragFed: false,
+    sealTimer: null,
+  };
+  noteTranscriptActivity(appStateDup, 'them', 7000, '  Invented   rollout starts ');
+  resetBufferedTranscriptTurns(appStateDup);
+  t.same(recordedDup, [], 'skips duplicate upsert when interim adds no new words');
 });

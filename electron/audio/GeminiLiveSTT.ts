@@ -169,7 +169,6 @@ export class GeminiLiveSTT extends EventEmitter {
     public notifySpeechEnded(): void {
         if (!this.session || !this.speechPending) return;
         this.speechPending = false;
-        this.lastSentAt = 0;
         this.streamEnds += 1;
         this.flush();
         try {

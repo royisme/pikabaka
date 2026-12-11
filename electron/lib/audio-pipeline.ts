@@ -15,6 +15,7 @@ import { OpenAIStreamingSTT } from "../audio/OpenAIStreamingSTT"
 import {
   TranscriptSpeaker,
   bufferFinalTranscriptChunk,
+  clearPendingInterimTranscript,
   emitNativeAudioTranscript,
   getBufferedTranscriptText,
   handleSpeakerSpeechEnded,
@@ -157,6 +158,7 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
       // The system-audio tap can hear Pika's own synthetic voice: a Them line that repeats the text just spoken is dropped.
       if (speaker === 'them' && state.spokenEcho.isEcho(trimmed, timestamp)) {
         audioStats.noteEchoDropped(segment.isFinal, wordsOf(trimmed).length);
+        if (segment.isFinal) clearPendingInterimTranscript(appState, speaker);
         return;
       }
       state.echoFilter ??= new EchoFilter();
@@ -165,6 +167,7 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
         echoFilter.noteOther(trimmed, timestamp);
       } else if (echoFilter.isEcho(trimmed, timestamp)) {
         audioStats.noteEchoDropped(segment.isFinal, wordsOf(trimmed).length);
+        if (segment.isFinal) clearPendingInterimTranscript(appState, speaker);
         return;
       }
       if (segment.isFinal) audioStats.noteFinal(speaker, wordsOf(trimmed).length);
@@ -193,7 +196,7 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
         handleSpeakerSpeechEnded(appState, speaker);
       }
     } else if (trimmed) {
-      noteTranscriptActivity(appState, speaker, timestamp);
+      noteTranscriptActivity(appState, speaker, timestamp, segment.text);
       // Final words that are not in a row yet come first, so none of what was said disappears from the live line.
       const liveText = mergeTranscriptText(appState, getBufferedTranscriptText(appState, speaker), segment.text);
       emitNativeAudioTranscript(appState, {
@@ -566,6 +569,9 @@ export async function reconfigureSttProvider(appState: AppState): Promise<void> 
     appState.googleSTT_User.stop();
     appState.googleSTT_User.removeAllListeners();
     appState.googleSTT_User = null;
+  }
+  if (appState.getIsMeetingActive()) {
+    resetBufferedTranscriptTurns(appState);
   }
 
   // Reinitialize the pipeline (will pick up the new provider from CredentialsManager)
