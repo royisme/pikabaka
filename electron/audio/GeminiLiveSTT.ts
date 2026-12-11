@@ -99,10 +99,20 @@ export class GeminiLiveSTT extends EventEmitter {
         this.isActive = false;
         this.isConnecting = false;
         this.pending = [];
+        this.resetTurnState();
+        console.log('[GeminiLive] Stopped');
+    }
+
+    private resetTurnState(): void {
         this.acc = [];
         this.accLen = 0;
         this.speechPending = false;
-        console.log('[GeminiLive] Stopped');
+        this.lastSentAt = 0;
+        this.lastSpeechAt = 0;
+        this.turnStartAt = 0;
+        this.firstInterimAt = 0;
+        this.interimBehind = [];
+        this.streamEnds = 0;
     }
 
     /** Int16LE mono at the input rate. */
@@ -122,6 +132,7 @@ export class GeminiLiveSTT extends EventEmitter {
         // The native gate replaces a pause with one short silent chunk now and then. The server decides that a turn is
         // over from the length of the silence it hears, so a pause is stretched back to the time that really passed.
         const silent = samples.every(sample => sample === 0);
+        if (silent && !this.speechPending) return;
         const now = Date.now();
         const out = silent && this.lastSentAt ? this.silenceFor(Math.min(now - this.lastSentAt, MAX_FILL_MS)) : this.toTargetRate(samples);
         this.lastSentAt = now;
@@ -158,6 +169,7 @@ export class GeminiLiveSTT extends EventEmitter {
     public notifySpeechEnded(): void {
         if (!this.session || !this.speechPending) return;
         this.speechPending = false;
+        this.lastSentAt = 0;
         this.streamEnds += 1;
         this.flush();
         try {
@@ -231,6 +243,7 @@ export class GeminiLiveSTT extends EventEmitter {
         if (session && this.session !== session) return; // an old session closing after stop() or a restart
         this.session = null;
         this.isActive = false;
+        this.resetTurnState();
         console.log(`[GeminiLive] Closed: code=${code}`);
         this.scheduleReconnect();
     }
@@ -259,12 +272,15 @@ export class GeminiLiveSTT extends EventEmitter {
         const final = content.inputTranscription?.text;
         if (final?.trim()) {
             if (this.lastSpeechAt) console.log(`[GeminiLive] final line ${Date.now() - this.lastSpeechAt} ms after the last speech audio (${final.length} chars)`);
-            console.log(`[GeminiLive] turn: ${this.turnStartAt ? this.firstInterimAt - this.turnStartAt : -1} ms from first speech to first interim, ${this.interimBehind.length} interims, behind the newest audio by median ${this.median(this.interimBehind)} ms and max ${Math.max(0, ...this.interimBehind)} ms, ${this.streamEnds} stream ends sent`);
+            const firstInterimMs = this.turnStartAt && this.firstInterimAt ? this.firstInterimAt - this.turnStartAt : -1;
+            console.log(`[GeminiLive] turn: ${firstInterimMs} ms from first speech to first interim, ${this.interimBehind.length} interims, behind the newest audio by median ${this.median(this.interimBehind)} ms and max ${Math.max(0, ...this.interimBehind)} ms, ${this.streamEnds} stream ends sent`);
             this.turnStartAt = 0;
             this.firstInterimAt = 0;
             this.interimBehind = [];
             this.streamEnds = 0;
             this.emit('transcript', { text: final, isFinal: true, confidence: 1.0, boundary: true });
+        } else if (content.turnComplete) {
+            console.log(`[GeminiLive] turnComplete without final (interims=${this.interimBehind.length}, streamEnds=${this.streamEnds}, keys=${Object.keys(content).join(',')})`);
         }
     }
 }

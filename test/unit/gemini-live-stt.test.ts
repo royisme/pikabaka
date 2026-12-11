@@ -81,3 +81,97 @@ t.test('the end of speech closes the turn once, and only when speech was sent', 
     t.equal(sent.filter(input => (input as { audio?: unknown }).audio).length, 1, 'the unsent audio goes out first');
     stt.stop();
 });
+
+t.test('silent keepalive chunks do not reopen the stream after speech ends until speech resumes', async t => {
+    const { stt, sent } = load();
+    const audioCount = () => sent.filter(input => Boolean(input.audio)).length;
+    const streamEnds = () => (sent as unknown as Array<{ audioStreamEnd?: boolean }>).filter(input => input.audioStreamEnd).length;
+    const silence = Buffer.alloc(1600 * 2);
+    const tone = Buffer.alloc(1600 * 2);
+    for (let i = 0; i < 1600; i++) tone.writeInt16LE(Math.round(Math.sin(i / 8) * 8000), i * 2);
+
+    stt.start();
+    await ready();
+
+    stt.write(silence);
+    t.equal(sent.length, 0, 'pre-speech keepalive does not open the audio stream');
+
+    stt.write(tone);
+    t.equal(audioCount(), 1);
+    stt.notifySpeechEnded();
+    t.equal(streamEnds(), 1);
+
+    const countAfterEnd = sent.length;
+    stt.write(silence);
+    stt.write(silence);
+    t.equal(sent.length, countAfterEnd, 'keepalives after notifySpeechEnded do not send audio');
+
+    stt.write(tone);
+    t.equal(audioCount(), 2, 'non-silent speech reopens the stream');
+    stt.notifySpeechEnded();
+    t.equal(streamEnds(), 2, 'subsequent speech can close its turn again');
+    stt.stop();
+});
+
+t.test('silent chunks during active speech are still stretched and sent', async t => {
+    const { stt, sent } = load();
+    const tone = Buffer.alloc(1600 * 2);
+    for (let i = 0; i < 1600; i++) tone.writeInt16LE(Math.round(Math.sin(i / 8) * 8000), i * 2);
+
+    stt.start();
+    await ready();
+
+    stt.write(tone);
+    t.equal(sent.length, 1);
+
+    await new Promise(resolve => setTimeout(resolve, 120));
+    stt.write(Buffer.alloc(320 * 2));
+    t.equal(sent.length, 2, 'intra-turn digital silence stretches past 100 ms and flushes');
+    const pcm = Buffer.from(sent[1].audio.data, 'base64');
+    t.ok(pcm.length >= 1600 * 2, 'stretched silence covers elapsed time');
+    t.ok(pcm.every(byte => byte === 0), 'stretched chunk contains silence');
+    stt.stop();
+});
+
+t.test('stop resets buffered audio, lastSentAt, and turn counters across meetings', async t => {
+    const { stt, connects, sent } = load();
+    const logs: string[] = [];
+    const origLog = console.log;
+    console.log = (...args: unknown[]) => logs.push(args.map(String).join(' '));
+    t.teardown(() => { console.log = origLog; });
+
+    const tone = Buffer.alloc(1600 * 2);
+    for (let i = 0; i < 1600; i++) tone.writeInt16LE(Math.round(Math.sin(i / 8) * 8000), i * 2);
+    const partialTone = Buffer.alloc(800 * 2);
+    for (let i = 0; i < 800; i++) partialTone.writeInt16LE(Math.round(Math.sin(i / 8) * 8000), i * 2);
+    const silence = Buffer.alloc(1600 * 2);
+
+    stt.start();
+    await ready();
+    stt.write(tone);
+    stt.notifySpeechEnded();
+    stt.write(partialTone);
+    t.equal(sent.length, 2, 'partial tail remains buffered until stop');
+    stt.stop();
+
+    await new Promise(resolve => setTimeout(resolve, 50));
+    stt.start();
+    await ready();
+
+    stt.write(silence);
+    t.equal(sent.length, 2, 'initial silent chunk in new meeting is not stretched or sent');
+
+    stt.write(partialTone);
+    t.equal(sent.length, 2, 'previous meeting buffer was cleared so 50 ms does not flush');
+
+    stt.notifySpeechEnded();
+    connects[1].callbacks.onmessage({ serverContent: { turnComplete: true } });
+    connects[1].callbacks.onmessage({ serverContent: { inputTranscription: { text: 'Invented second meeting line.' } } });
+    const turnCompleteLog = logs.find(line => line.includes('[GeminiLive] turnComplete without final'));
+    t.ok(turnCompleteLog, 'turnComplete without final logs non-text metadata');
+    const turnLog = logs.find(line => line.includes('[GeminiLive] turn:'));
+    t.ok(turnLog, 'turn telemetry logged for second meeting');
+    t.ok(turnLog!.includes('-1 ms from first speech to first interim'), 'missing interim logs -1 instead of negative epoch');
+    t.ok(turnLog!.includes('1 stream ends sent'), 'streamEnds counter was reset across meetings');
+    stt.stop();
+});

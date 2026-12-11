@@ -8,8 +8,7 @@
 // 1. Google STT requires timing continuity - never send gaps
 // 2. During silence, send keepalive frames every 100ms
 // 3. During speech, send ALL frames immediately with NO delay
-// 4. The send hangover keeps a pause inside a sentence in the audio; the speech-ended signal is separate and
-//    shorter, so the speech service can close the turn quickly
+// 4. The send hangover matches `speech_end_after` so once speech ends, no further real audio frames are sent
 //
 // LATENCY BUDGET:
 // - Speech onset: 0ms delay (immediate)
@@ -60,7 +59,7 @@ impl Default for SilenceSuppressionConfig {
     fn default() -> Self {
         Self {
             speech_threshold_rms: 100.0,
-            speech_hangover: Duration::from_millis(1200),
+            speech_hangover: Duration::from_millis(1000),
             speech_end_after: Duration::from_millis(1000),
             silence_keepalive_interval: Duration::from_millis(100),
             adaptive_multiplier: 3.0,
@@ -76,7 +75,7 @@ impl SilenceSuppressionConfig {
     pub fn for_system_audio() -> Self {
         Self {
             speech_threshold_rms: 30.0,
-            speech_hangover: Duration::from_millis(1200),
+            speech_hangover: Duration::from_millis(1000),
             speech_end_after: Duration::from_millis(1000),
             silence_keepalive_interval: Duration::from_millis(100),
             adaptive_multiplier: 3.0,
@@ -90,7 +89,7 @@ impl SilenceSuppressionConfig {
     pub fn for_microphone() -> Self {
         Self {
             speech_threshold_rms: 100.0,
-            speech_hangover: Duration::from_millis(1200),
+            speech_hangover: Duration::from_millis(1000),
             speech_end_after: Duration::from_millis(1000),
             silence_keepalive_interval: Duration::from_millis(100),
             adaptive_multiplier: 3.0,
@@ -223,7 +222,7 @@ impl SilenceSuppressor {
 
         match self.state {
             SuppressionState::Active | SuppressionState::Hangover => {
-                if now.duration_since(self.last_speech_time) > self.config.speech_hangover {
+                if now.duration_since(self.last_speech_time) >= self.config.speech_hangover {
                     self.state = SuppressionState::Suppressed;
                 } else {
                     // Still in hangover - send full frame
@@ -486,5 +485,43 @@ mod tests {
         assert!(suppressor.adaptive_threshold() > 400.0, "the threshold rises above a steady hum");
         let (action, _) = suppressor.process(&hum);
         assert!(!matches!(action, FrameAction::Send(_)), "the hum is no longer sent");
+    }
+
+    #[test]
+    fn test_no_real_audio_sent_after_speech_ended_with_default_configs() {
+        let mut system = SilenceSuppressor::new(SilenceSuppressionConfig::for_system_audio());
+        let mut mic = SilenceSuppressor::new(SilenceSuppressionConfig::for_microphone());
+        let loud: Vec<i16> = (0..960).map(|i| ((i as f32 * 0.1).sin() * 10000.0) as i16).collect();
+        let quiet: Vec<i16> = vec![0; 960];
+
+        assert!(matches!(system.process(&loud), (FrameAction::Send(_), false)));
+        assert!(matches!(mic.process(&loud), (FrameAction::Send(_), false)));
+
+        std::thread::sleep(Duration::from_millis(1010));
+
+        for (name, suppressor) in [("system_audio", &mut system), ("microphone", &mut mic)] {
+            let (action, ended) = suppressor.process(&quiet);
+            assert!(ended, "{name}: speech_just_ended should fire once hangover expires");
+            assert!(
+                !matches!(action, FrameAction::Send(_)),
+                "{name}: must transition to Suppressed on the same frame speech_just_ended fires"
+            );
+
+            for _ in 0..5 {
+                let (next_action, next_ended) = suppressor.process(&quiet);
+                assert!(!next_ended, "{name}: speech_just_ended must only fire once");
+                assert!(
+                    !matches!(next_action, FrameAction::Send(_)),
+                    "{name}: subsequent quiet frames must not send real audio until speech resumes"
+                );
+            }
+
+            let (resumed_action, resumed_ended) = suppressor.process(&loud);
+            assert!(!resumed_ended, "{name}: resumed speech must not emit speech_just_ended");
+            assert!(
+                matches!(resumed_action, FrameAction::Send(_)),
+                "{name}: resumed speech must send audio again"
+            );
+        }
     }
 }

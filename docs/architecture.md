@@ -20,7 +20,7 @@ Alignment uses sample-count clocks anchored to DSP arrival times, a fixed 40ms r
 
 ## Native silence gate
 
-`native-module/src/silence_suppression.rs` owns the gate both capture paths share: one RMS check against an adaptive threshold, with no voice detector. The noise floor is the quietest frame of the last 5 s in 100 ms buckets, so speech never raises it (a speaker pauses between words) and a steady hum does. Speech keeps being sent for a 1.2 s hangover; a separate 1 s `speech_end_after` reports the end once, which the Gemini Live adapter sends as `audioStreamEnd`. Both paths keep a preroll (300 ms on the microphone and on system audio), and a pause becomes one short silent keepalive chunk that `GeminiLiveSTT` and `ElevenLabsStreamingSTT` stretch back to the time that really passed.
+`native-module/src/silence_suppression.rs` owns the gate both capture paths share: one RMS check against an adaptive threshold, with no voice detector. The noise floor is the quietest frame of the last 5 s in 100 ms buckets, so speech never raises it (a speaker pauses between words) and a steady hum does. Speech keeps being sent for a 1 s hangover; a matching 1 s `speech_end_after` reports the end once and transitions the gate to silence on the same frame, which the Gemini Live adapter sends as `audioStreamEnd`. Both paths keep a preroll (300 ms on the microphone and on system audio), and a pause becomes one short silent keepalive chunk that `GeminiLiveSTT` and `ElevenLabsStreamingSTT` stretch back to the time that really passed.
 
 ## IPC boundary
 
