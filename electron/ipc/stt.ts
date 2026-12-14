@@ -482,8 +482,8 @@ export function registerSttHandlers(appState: AppState): void {
     return { success: true };
   });
 
-  safeHandle("set-recognition-language", async (_, key: string, speaker?: 'them' | 'user') => {
-    appState.setRecognitionLanguage(key, speaker === 'user' ? 'user' : 'them');
+  safeHandle("set-recognition-language", async (_, key: string, speaker?: 'them' | 'user', secondaryKey?: string) => {
+    appState.setRecognitionLanguage(key, speaker === 'user' ? 'user' : 'them', secondaryKey);
     return { success: true };
   });
 }

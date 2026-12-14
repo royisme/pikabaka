@@ -3,11 +3,13 @@ import type { AppState } from '../electron/main';
 import {
   bufferFinalTranscriptChunk,
   clearPendingInterimTranscript,
+  getLivePendingSegments,
   noteTranscriptActivity,
   resetBufferedTranscriptTurns,
   type BufferedTranscriptTurn,
   type FlushedTranscriptTurn,
 } from '../electron/lib/transcript-assembler';
+import { SessionTracker } from '../electron/core/SessionTracker';
 
 type Recorded = { segmentId: string; revision: number; speaker: string; text: string; timestampMs: number };
 
@@ -148,4 +150,56 @@ t.test('trailing interim reopens a recent non-sentence flushed turn on reset and
   noteTranscriptActivity(appStateDup, 'them', 7000, '  Invented   rollout starts ');
   resetBufferedTranscriptTurns(appStateDup);
   t.same(recordedDup, [], 'skips duplicate upsert when interim adds no new words');
+});
+
+t.test('getLivePendingSegments exposes unfinalized buffer and interim turns for the meeting agent', async (t) => {
+  const { state } = fakeAppState({
+    them: {
+      segmentId: 'seg_live_them',
+      text: 'Invented clause one',
+      startedAt: 2000,
+      lastUpdatedAt: 2100,
+      confidence: 0.9,
+      flushTimer: null,
+      revision: 1,
+    },
+    user: null,
+  });
+  const appState = state as unknown as AppState;
+  noteTranscriptActivity(appState, 'them', 2200, 'Invented clause one and live tail');
+  noteTranscriptActivity(appState, 'user', 1500, 'Invented user question');
+
+  t.same(getLivePendingSegments(appState), [
+    {
+      segmentId: 'live-user',
+      revision: null,
+      speaker: 'user',
+      text: 'Invented user question',
+      timestampMs: 1500,
+    },
+    {
+      segmentId: 'seg_live_them',
+      revision: null,
+      speaker: 'them',
+      text: 'Invented clause one and live tail',
+      timestampMs: 2000,
+    },
+  ]);
+});
+
+t.test('SessionTracker includes live unfinalized interim lines in context and last-them turn until finalized', async (t) => {
+  const tracker = new SessionTracker();
+  const now = Date.now();
+  tracker.handleTranscript({ speaker: 'them', text: 'Invented live question in progress', timestamp: now, final: false });
+  tracker.handleTranscript({ speaker: 'user', text: 'Invented partial reply', timestamp: now + 10, final: false });
+
+  t.equal(tracker.getLastThemTurn(), 'Invented live question in progress');
+  t.match(tracker.getFormattedContext(120), /\[THEM\]: Invented live question in progress/);
+  t.match(tracker.getFormattedContext(120), /\[ME\]: Invented partial reply/);
+
+  tracker.handleTranscript({ speaker: 'them', text: 'Invented final question.', timestamp: now + 20, final: true });
+  t.equal(tracker.getLastThemTurn(), 'Invented final question.');
+  const ctx = tracker.getFormattedContext(120);
+  t.notMatch(ctx, /Invented live question in progress/, 'superseded interim is replaced once finalized');
+  t.match(ctx, /\[THEM\]: Invented final question\./);
 });

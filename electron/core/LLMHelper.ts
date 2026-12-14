@@ -131,7 +131,8 @@ export class LLMHelper {
     imagePaths?: string[],
     history: Array<{ role: 'user' | 'assistant'; content: string }> = [],
     signal?: AbortSignal,
-    temperature?: number
+    temperature?: number,
+    thinking?: ThinkingSetting
   ): AsyncGenerator<string, void, unknown> {
     try {
       signal?.throwIfAborted();
@@ -158,7 +159,12 @@ export class LLMHelper {
       if (c.type === 'gemini') {
         const stream = await clients.gemini().models.generateContentStream({
           model,
-          config: { systemInstruction: systemPrompt, abortSignal: signal, ...(temperature === undefined ? {} : { temperature }) },
+          config: {
+            systemInstruction: systemPrompt,
+            abortSignal: signal,
+            ...(temperature === undefined ? {} : { temperature }),
+            ...(thinking ?? {}),
+          },
           contents: [
             ...history.map(message => ({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.content }] })),
             ...(userContent === undefined ? [] : [{ role: "user", parts: [{ text: userContent }, ...images.map(data => ({ inlineData: { mimeType: "image/png", data } }))] }]),
@@ -198,11 +204,21 @@ export class LLMHelper {
     return runModelTest(this.streamViaConnectionChat(connection, model, 'You are a connection test.', 'Reply with the single word: ready'), connection.apiKey, connection.headers);
   }
 
-  /** One short answer from a chosen connection and model (the transcript correction). Temperature 0 is sent to Gemini and OpenAI-style connections; Anthropic models may refuse the parameter. */
+  /** One short answer from a chosen connection and model (the transcript correction). Temperature 0 is sent to Gemini and OpenAI-style connections; Anthropic models may refuse the parameter. Gemini models get the lowest thinking setting (with 400 fallback) so corrections do not time out thinking. */
   public async completeViaConnection(connection: Connection, model: string, systemPrompt: string, userContent: string, signal: AbortSignal): Promise<string> {
-    let text = '';
-    for await (const part of this.streamViaConnectionChat(connection, model, systemPrompt, userContent, undefined, [], signal, 0)) text += part;
-    return text;
+    const trimmedModel = model.trim();
+    const thinking = connection.type === 'gemini' ? translationThinking(trimmedModel) : undefined;
+    try {
+      let text = '';
+      for await (const part of this.streamViaConnectionChat(connection, model, systemPrompt, userContent, undefined, [], signal, 0, thinking)) text += part;
+      return text;
+    } catch (error) {
+      const status = Number((error as { status?: unknown } | null)?.status);
+      if (status !== 400 || !thinking || signal.aborted) throw error;
+      refusedThinkingSettings.set(trimmedModel, (refusedThinkingSettings.get(trimmedModel) ?? 0) + 1);
+      console.warn('[LLMHelper] The host rejected a thinking setting for correction; trying the next one');
+      return this.completeViaConnection(connection, model, systemPrompt, userContent, signal);
+    }
   }
 
   private async generateViaConnectionChat({ systemPrompt, userContent, imagePaths }: {

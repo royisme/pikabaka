@@ -58,6 +58,7 @@ export class SessionTracker {
 
     // Track the interim other-party segment
     private lastInterimThem: TranscriptSegment | null = null;
+    private lastInterimUser: TranscriptSegment | null = null;
 
     // Reference to RecapLLM for epoch summarization (injected later)
     private recapLLM: RecapLLM | null = null;
@@ -201,6 +202,12 @@ export class SessionTracker {
             if (isVerboseLogging() && (Math.random() < 0.05 || segment.final)) {
                 console.log(`[SessionTracker] RX User Segment: Final=${segment.final}`);
             }
+
+            if (!segment.final) {
+                this.lastInterimUser = segment;
+            } else {
+                this.lastInterimUser = null;
+            }
         }
         if (segment.speaker === 'them') {
             if (isVerboseLogging() && (Math.random() < 0.05 || segment.final)) {
@@ -234,6 +241,16 @@ export class SessionTracker {
                 text: seg.text,
                 timestamp: seg.timestamp,
             }));
+        // Include live unfinalized interim lines so quick answers / hints still see speech before finalization.
+        for (const interim of [this.lastInterimThem, this.lastInterimUser]) {
+            if (interim && interim.text?.trim() && interim.timestamp >= cutoff) {
+                fromTranscript.push({
+                    role: this.mapSpeakerToRole(interim.speaker),
+                    text: interim.text,
+                    timestamp: interim.timestamp,
+                });
+            }
+        }
         // Also include assistant messages from contextItems (they aren't in fullTranscript)
         const assistantItems = this.contextItems.filter(
             item => item.role === 'assistant' && item.timestamp >= cutoff
@@ -270,6 +287,9 @@ export class SessionTracker {
      * Get the last other-party turn
      */
     getLastThemTurn(): string | null {
+        if (this.lastInterimThem?.text?.trim()) {
+            return this.lastInterimThem.text;
+        }
         for (let i = this.contextItems.length - 1; i >= 0; i--) {
             if (this.contextItems[i].role === 'them') {
                 return this.contextItems[i].text;
@@ -375,6 +395,7 @@ export class SessionTracker {
             const finalSegment = { ...this.lastInterimThem, final: true };
             this.addTranscript(finalSegment);
             this.lastInterimThem = null;
+        this.lastInterimUser = null;
         }
     }
 
@@ -392,6 +413,7 @@ export class SessionTracker {
         this.lastAssistantMessage = null;
         this.assistantResponseHistory = [];
         this.lastInterimThem = null;
+        this.lastInterimUser = null;
     }
 
     // ============================================

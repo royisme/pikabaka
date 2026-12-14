@@ -49,6 +49,7 @@ const deviceOptions = (devices: MediaDeviceInfo[]) => devices.map((device) => ({
 export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActive: boolean }) {
     // Recognition Language
     const [recognitionLanguage, setRecognitionLanguage] = useState('');
+    const [secondaryRecognitionLanguage, setSecondaryRecognitionLanguage] = useState('');
     const [userRecognitionLanguage, setUserRecognitionLanguage] = useState('');
     const [selectedSttGroup, setSelectedSttGroup] = useState('');
     const [availableLanguages, setAvailableLanguages] = useState<Record<string, LanguageOption & { alternates?: string[] }>>({});
@@ -93,6 +94,10 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
                     const storedUserStt = await window.electronAPI.getSttLanguage('user');
                     setUserRecognitionLanguage(storedUserStt || currentLangKey || 'english-us');
                 }
+                if (window.electronAPI?.getSttSecondaryLanguage) {
+                    const storedSecondary = await window.electronAPI.getSttSecondaryLanguage();
+                    setSecondaryRecognitionLanguage(storedSecondary || '');
+                }
             }
         };
         loadLanguages();
@@ -104,6 +109,10 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
             setSelectedSttGroup('Auto');
         } else if (availableLanguages[key]) {
             setSelectedSttGroup(availableLanguages[key].group);
+        }
+        const primaryIso = availableLanguages[key]?.iso639;
+        if (key === 'auto' || (primaryIso && availableLanguages[secondaryRecognitionLanguage]?.iso639 === primaryIso)) {
+            setSecondaryRecognitionLanguage('');
         }
         // Nothing is sent here: the choice is applied when Save is pressed.
     };
@@ -139,6 +148,21 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
             .map(([k, v]) => ({ value: k, label: v.label || k }))
             .sort((a, b) => a.label.localeCompare(b.label));
     }, [availableLanguages]);
+
+    const secondaryLanguageOptions = useMemo(() => {
+        const primaryIso = availableLanguages[recognitionLanguage]?.iso639;
+        const seenIso = new Set<string>(primaryIso ? [primaryIso] : []);
+        const opts: Array<{ value: string; label: string }> = [{ value: '', label: 'None (single language)' }];
+        for (const group of baseLanguageGroups) {
+            const match = Object.entries(availableLanguages).find(([, lang]) => lang.group === group);
+            if (!match) continue;
+            const [key, lang] = match;
+            if (seenIso.has(lang.iso639)) continue;
+            seenIso.add(lang.iso639);
+            opts.push({ value: key, label: group });
+        }
+        return opts;
+    }, [availableLanguages, baseLanguageGroups, recognitionLanguage]);
 
     // Helper to get variants for current group
     const currentGroupVariants = Object.entries(availableLanguages)
@@ -245,13 +269,15 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
                 const modelResult = await api.setSttModel(sttProvider, wantModel);
                 if (!modelResult.success) throw new Error(modelResult.error || 'The model was not saved');
             }
-            await api.setRecognitionLanguage(recognitionLanguage, 'them');
+            const wantSecondary = recognitionLanguage === 'auto' ? '' : secondaryRecognitionLanguage;
+            await api.setRecognitionLanguage(recognitionLanguage, 'them', wantSecondary);
             await api.setRecognitionLanguage(userRecognitionLanguage || recognitionLanguage, 'user');
 
             // Read back what the app holds now.
-            const [creds, theirs, yours, running] = await Promise.all([
+            const [creds, theirs, secondary, yours, running] = await Promise.all([
                 api.getStoredCredentials(),
                 api.getSttLanguage('them'),
+                api.getSttSecondaryLanguage ? api.getSttSecondaryLanguage() : Promise.resolve(''),
                 api.getSttLanguage('user'),
                 api.getMeetingActive().catch(() => false),
             ]);
@@ -259,14 +285,16 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
             const matches =
                 creds.sttProvider === sttProvider &&
                 theirs === recognitionLanguage &&
+                (secondary || '') === wantSecondary &&
                 yours === (userRecognitionLanguage || recognitionLanguage) &&
                 (!(sttProvider in STT_MODEL_DEFAULTS) || (heldModel || '') === (sttProvider === 'groq' && !wantModel ? 'whisper-large-v3-turbo' : wantModel));
             const label = (key: string) => availableLanguages[key]?.label ?? key;
+            const theirDisplay = secondary ? `${label(theirs)} + ${availableLanguages[secondary]?.group ?? label(secondary)}` : label(theirs);
             setSpeechResult(
                 matches
                     ? {
                           ok: true,
-                          text: `Saved: ${sttProvider}${sttProvider in STT_MODEL_DEFAULTS ? ` · ${heldModel || 'default model'}` : ''} · their audio ${label(theirs)} · you ${label(yours)}. ${running ? 'The running meeting restarted its recognition with these.' : 'They apply from your next meeting.'}`,
+                          text: `Saved: ${sttProvider}${sttProvider in STT_MODEL_DEFAULTS ? ` · ${heldModel || 'default model'}` : ''} · their audio ${theirDisplay} · you ${label(yours)}. ${running ? 'The running meeting restarted its recognition with these.' : 'They apply from your next meeting.'}`,
                       }
                     : { ok: false, text: 'Saved, but the app reports different values. Close this window and open it again to see what is in effect.' }
             );
@@ -343,6 +371,9 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
         speechResult,
         handleSaveSpeechSettings,
         recognitionLanguage,
+        secondaryRecognitionLanguage,
+        setSecondaryRecognitionLanguage,
+        secondaryLanguageOptions,
         userRecognitionLanguage,
         handleUserLanguageChange,
         selectedSttGroup,
@@ -388,6 +419,9 @@ export function renderAudioSettings(
         speechResult,
         handleSaveSpeechSettings,
         recognitionLanguage,
+        secondaryRecognitionLanguage,
+        setSecondaryRecognitionLanguage,
+        secondaryLanguageOptions,
         userRecognitionLanguage,
         handleUserLanguageChange,
         selectedSttGroup,
@@ -563,6 +597,16 @@ export function renderAudioSettings(
                 {currentGroupVariants.length > 1 && (
                     <SettingsRow label="Accent / Region">
                         {optionSelect('Accent / Region', recognitionLanguage, deviceOptions(currentGroupVariants), handleLanguageChange, 'Select Region')}
+                    </SettingsRow>
+                )}
+
+                {/* Optional second recognition language for bilingual Gemini Live calls */}
+                {sttProvider === 'gemini' && selectedSttGroup !== 'Auto' && (
+                    <SettingsRow
+                        label="Second language (optional)"
+                        description="For bilingual meetings (for example Chinese + French). Sent as a second language hint to Gemini Live."
+                    >
+                        {optionSelect('Second language (optional)', secondaryRecognitionLanguage, secondaryLanguageOptions, (value) => { setSecondaryRecognitionLanguage(value); setSpeechResult(null); }, 'None (single language)')}
                     </SettingsRow>
                 )}
 

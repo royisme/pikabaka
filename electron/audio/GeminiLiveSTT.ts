@@ -10,13 +10,16 @@
  */
 
 import { EventEmitter } from 'events';
-import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from '@google/genai';
+import { EndSensitivity, GoogleGenAI, Modality, type LiveServerMessage, type Session } from '@google/genai';
 import { RECOGNITION_LANGUAGES } from '../config/languages';
 
 const DEFAULT_MODEL = 'gemini-transcribe-live-1';
 const TARGET_RATE = 16000;
 const SEND_SAMPLES = 1600; // 100 ms
 const MAX_FILL_MS = 1000;
+const VAD_SILENCE_MS = 600;
+/** Forward stretched silence up to this long after the last speech audio so server VAD finalizes; drop idle silence after. */
+const MAX_SILENCE_TAIL_MS = 2000;
 const RECONNECT_BASE_DELAY_MS = 1000;
 const RECONNECT_MAX_DELAY_MS = 30000;
 const MAX_BUFFERED_CHUNKS = 200;
@@ -25,7 +28,7 @@ export class GeminiLiveSTT extends EventEmitter {
     private readonly ai: GoogleGenAI;
     private session: Session | null = null;
     private model = DEFAULT_MODEL;
-    private languageCode?: string;
+    private languageCodes: string[] = [];
 
     private inputSampleRate = 16000;
     private isActive = false;
@@ -66,11 +69,22 @@ export class GeminiLiveSTT extends EventEmitter {
         if (model.trim()) this.model = model.trim();
     }
 
-    public setRecognitionLanguage(key: string): void {
-        const config = RECOGNITION_LANGUAGES[key];
-        const next = config ? config.iso639 : key === 'auto' ? undefined : this.languageCode;
-        if (next === this.languageCode) return;
-        this.languageCode = next;
+    public setRecognitionLanguage(key: string, secondaryKey?: string): void {
+        const next: string[] = [];
+        if (key !== 'auto') {
+            const primary = RECOGNITION_LANGUAGES[key]?.iso639;
+            if (primary) {
+                next.push(primary);
+            } else if (this.languageCodes.length > 0) {
+                next.push(this.languageCodes[0]);
+            }
+            if (secondaryKey && secondaryKey !== 'auto' && secondaryKey !== 'none') {
+                const secondary = RECOGNITION_LANGUAGES[secondaryKey]?.iso639;
+                if (secondary && !next.includes(secondary)) next.push(secondary);
+            }
+        }
+        if (next.length === this.languageCodes.length && next.every((code, i) => code === this.languageCodes[i])) return;
+        this.languageCodes = next;
         if (this.isActive) {
             this.stop();
             this.start();
@@ -132,8 +146,16 @@ export class GeminiLiveSTT extends EventEmitter {
         // The native gate replaces a pause with one short silent chunk now and then. The server decides that a turn is
         // over from the length of the silence it hears, so a pause is stretched back to the time that really passed.
         const silent = samples.every(sample => sample === 0);
-        if (silent && !this.speechPending) return;
         const now = Date.now();
+        if (silent) {
+            if (!this.speechPending) return;
+            if (this.lastSpeechAt && now - this.lastSpeechAt > MAX_SILENCE_TAIL_MS) {
+                this.speechPending = false;
+                this.lastSentAt = 0;
+                this.flush();
+                return;
+            }
+        }
         const out = silent && this.lastSentAt ? this.silenceFor(Math.min(now - this.lastSentAt, MAX_FILL_MS)) : this.toTargetRate(samples);
         this.lastSentAt = now;
         if (!silent) {
@@ -163,19 +185,13 @@ export class GeminiLiveSTT extends EventEmitter {
     }
 
     /**
-     * The microphone gate heard the speech stop. Telling the server so closes the turn at once; waiting for its own
-     * silence detection took between 1.3 and 5 s in the probes, this took about 0.4 s. The session stays open.
+     * The microphone gate heard the speech stop. Flush any partial tail immediately so server-side VAD
+     * (configured with a 600 ms silence threshold) sees the pause right away without cutting off the silence
+     * tail with audioStreamEnd, which left gemini-transcribe-live-1 stalling without finalizing.
      */
     public notifySpeechEnded(): void {
         if (!this.session || !this.speechPending) return;
-        this.speechPending = false;
-        this.streamEnds += 1;
         this.flush();
-        try {
-            this.session.sendRealtimeInput({ audioStreamEnd: true });
-        } catch (error) {
-            console.warn('[GeminiLive] audioStreamEnd failed:', (error as Error).message);
-        }
     }
 
     private median(values: number[]): number {
@@ -205,13 +221,20 @@ export class GeminiLiveSTT extends EventEmitter {
 
     private async connect(): Promise<void> {
         this.isConnecting = true;
-        const language = this.languageCode;
+        const languageCodes = [...this.languageCodes];
         try {
             const session = await this.ai.live.connect({
                 model: this.model,
                 config: {
                     responseModalities: [Modality.TEXT],
-                    inputAudioTranscription: { languageCodes: language ? [language] : [] },
+                    inputAudioTranscription: { languageCodes },
+                    realtimeInputConfig: {
+                        automaticActivityDetection: {
+                            disabled: false,
+                            endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
+                            silenceDurationMs: VAD_SILENCE_MS,
+                        },
+                    },
                 },
                 callbacks: {
                     onmessage: (message) => this.handleMessage(message),
@@ -277,6 +300,8 @@ export class GeminiLiveSTT extends EventEmitter {
             this.firstInterimAt = 0;
             this.interimBehind = [];
             this.streamEnds = 0;
+            this.speechPending = false;
+            this.lastSentAt = 0;
             this.emit('transcript', { text: final, isFinal: true, confidence: 1.0, boundary: true });
         } else if (content.turnComplete) {
             console.log(`[GeminiLive] turnComplete without final (interims=${this.interimBehind.length}, streamEnds=${this.streamEnds}, keys=${Object.keys(content).join(',')})`);

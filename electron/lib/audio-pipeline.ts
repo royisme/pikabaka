@@ -25,6 +25,8 @@ import {
   resetBufferedTranscriptTurns,
 } from "./transcript-assembler"
 import { emitTranscriptWithTranslation } from "./transcript-translation"
+import { CredentialsManager } from "../services/CredentialsManager"
+import { SettingsManager } from "../services/SettingsManager"
 
 export type STTProvider = (GoogleSTT | RestSTT | DeepgramStreamingSTT | SonioxStreamingSTT | GeminiLiveSTT | ElevenLabsStreamingSTT | OpenAIStreamingSTT) & {
   finalize?: () => void;
@@ -142,7 +144,12 @@ export function createSTTProvider(appState: AppState, speaker: 'them' | 'user'):
   const sttModel = CredentialsManager.getInstance().getSttModel(sttProvider);
   if (sttModel && 'setModel' in stt) stt.setModel(sttModel);
 
-  stt.setRecognitionLanguage(sttLanguage);
+  const sttSecondary = SettingsManager.getInstance().get('sttSecondaryLanguage') || '';
+  if (stt instanceof GeminiLiveSTT) {
+    stt.setRecognitionLanguage(sttLanguage, sttSecondary);
+  } else {
+    stt.setRecognitionLanguage(sttLanguage);
+  }
 
   stt.on('transcript', (segment: { text: string, isFinal: boolean, confidence: number, detectedLanguage?: string, boundary?: boolean }) => {
     if (!appState.getIsMeetingActive()) {
@@ -588,4 +595,31 @@ export async function reconfigureSttProvider(appState: AppState): Promise<void> 
   }
 
   console.log('[Main] STT Provider reconfigured');
+}
+
+/** Sets a speaker's recognition language and optional bilingual secondary hint; restarts only the affected stream(s). */
+export function setRecognitionLanguage(appState: AppState, key: string, speaker: 'them' | 'user' = 'them', secondaryKey?: string): void {
+  console.log(`[AppState] Setting ${speaker} recognition language to: ${key}${secondaryKey !== undefined ? ` (secondary: ${secondaryKey || 'none'})` : ''}`);
+  const cm = CredentialsManager.getInstance();
+  const sm = SettingsManager.getInstance();
+  if (secondaryKey !== undefined) {
+    const clean = secondaryKey && secondaryKey !== 'none' && secondaryKey !== 'auto' ? secondaryKey.trim() : '';
+    sm.set('sttSecondaryLanguage', clean || undefined);
+  }
+  const secondary = sm.get('sttSecondaryLanguage') || '';
+  const apply = (stt: STTProvider | null, lang: string) => {
+    if (!stt) return;
+    if (stt instanceof GeminiLiveSTT) stt.setRecognitionLanguage(lang, secondary);
+    else stt.setRecognitionLanguage(lang);
+  };
+  if (speaker === 'user') {
+    cm.setSttLanguageUser(key);
+    apply(appState.googleSTT_User, key);
+    return;
+  }
+  cm.setSttLanguage(key);
+  apply(appState.googleSTT, key);
+  if (secondaryKey !== undefined && appState.googleSTT_User) {
+    apply(appState.googleSTT_User, cm.getSttLanguageUser());
+  }
 }

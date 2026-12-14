@@ -1,6 +1,8 @@
 import t from 'tap';
+import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { mockRequire } from '../node_modules/@tapjs/mock/dist/esm/mock-require.js';
 import {
   buildCorrectionUser,
   correctLine,
@@ -119,4 +121,33 @@ t.test('the marker shows only on corrected rows, with the original as its toolti
   t.match(html, /title="Heard as: Invented heard text"/);
   t.ok(html.indexOf('Invented fixed') < html.indexOf('data-corrected'), 'the marker follows the text');
   t.ok(html.indexOf('Invented plain') < html.indexOf('Invented fixed'));
+});
+
+t.test('completeViaConnection sends lowest Gemini thinking level and falls back on 400', async (t) => {
+  const seenConfigs: Array<{ thinkingConfig?: { thinkingLevel?: string } }> = [];
+  const { LLMHelper } = mockRequire(path.resolve('electron/core/LLMHelper.ts'), {
+    '@google/genai': {
+      ThinkingLevel: { MINIMAL: 'MINIMAL', LOW: 'LOW' },
+      GoogleGenAI: class {
+        models = {
+          generateContentStream: async (args: { config?: { thinkingConfig?: { thinkingLevel?: string } } }) => {
+            seenConfigs.push(args.config ?? {});
+            if (args.config?.thinkingConfig?.thinkingLevel === 'MINIMAL') {
+              const err = Object.assign(new Error('Thinking level MINIMAL is not supported'), { status: 400 });
+              throw err;
+            }
+            return (async function* () { yield { text: '{"text":"Invented fixed"}' }; })();
+          },
+        };
+      },
+    },
+  }) as { LLMHelper: new () => { completeViaConnection: (c: unknown, model: string, sys: string, user: string, signal: AbortSignal) => Promise<string> } };
+
+  const helper = new LLMHelper();
+  const conn = { id: 'gemini', name: 'Gemini', type: 'gemini', baseUrl: '', apiKey: 'invented-key', headers: {} };
+  const first = await helper.completeViaConnection(conn, 'gemini-3.8-flash-invented', 'sys', 'usr', new AbortController().signal);
+  t.equal(first, '{"text":"Invented fixed"}');
+  const second = await helper.completeViaConnection(conn, 'gemini-3.8-flash-invented', 'sys', 'usr', new AbortController().signal);
+  t.equal(second, '{"text":"Invented fixed"}');
+  t.same(seenConfigs.map(c => c.thinkingConfig?.thinkingLevel), ['MINIMAL', 'LOW', 'LOW'], 'caches 400 fallback to LOW on subsequent corrections');
 });

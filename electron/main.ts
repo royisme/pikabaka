@@ -64,6 +64,7 @@ import {
   finalizeMicSTT as finalizeMicSTTFn,
   translateTranscriptSegment as translateTranscriptSegmentFn,
   getNativeAudioStatus as getNativeAudioStatusFn,
+  setRecognitionLanguage as setRecognitionLanguageFn,
 } from "./lib/audio-pipeline"
 import {
   showTray as showTrayFn,
@@ -614,16 +615,8 @@ export class AppState {
   }
 
   // Each speaker has its own recognition language; only that speaker's stream restarts.
-  public setRecognitionLanguage(key: string, speaker: 'them' | 'user' = 'them'): void {
-    console.log(`[AppState] Setting ${speaker} recognition language to: ${key}`);
-    const { CredentialsManager } = require('./services/CredentialsManager');
-    if (speaker === 'user') {
-      CredentialsManager.getInstance().setSttLanguageUser(key);
-      this.googleSTT_User?.setRecognitionLanguage(key);
-      return;
-    }
-    CredentialsManager.getInstance().setSttLanguage(key);
-    this.googleSTT?.setRecognitionLanguage(key);
+  public setRecognitionLanguage(key: string, speaker: 'them' | 'user' = 'them', secondaryKey?: string): void {
+    setRecognitionLanguageFn(this, key, speaker, secondaryKey);
   }
 
   public static getInstance(): AppState {

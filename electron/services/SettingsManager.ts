@@ -22,6 +22,8 @@ export interface AppSettings {
     transcribeMicrophone?: boolean;
     /** True: each meeting saves its audio as WAV files for replay (lib/meeting-recording). A missing key means off. */
     recordMeetingAudio?: boolean;
+    /** Optional second recognition language key for bilingual calls (e.g. 'french' alongside 'chinese' on Gemini Live). */
+    sttSecondaryLanguage?: string;
 }
 
 export function getPromptOverrides(): PromptOverrides {

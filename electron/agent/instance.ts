@@ -15,6 +15,7 @@ import { appendCardOutcome, appendGateDecision, type CardOutcome } from './gateL
 import { reportAgentError } from './MeetingAgent';
 import { classifyTranslationError } from '../transcript/translationError';
 import { takeScreenshot } from '../lib/screenshot-capture';
+import { getLivePendingSegments } from '../lib/transcript-assembler';
 
 let instance: MeetingAgent | undefined;
 const broker = new ApprovalBroker();
@@ -34,7 +35,15 @@ export function getMeetingAgent(): MeetingAgent {
       dataDir: app.getPath('userData'),
     },
     getModelConfigSource: () => ({ resolve: () => resolveAgentModel(CredentialsManager.getInstance()) }),
-    recentSegments: (id, sinceMs) => DatabaseManager.getInstance().getRecentSegments(id, sinceMs),
+    recentSegments: (id, sinceMs) => {
+      const saved = DatabaseManager.getInstance().getRecentSegments(id, sinceMs);
+      if (id !== state.getCurrentMeetingId()) return saved;
+      const byId = new Map(saved.map(segment => [segment.segmentId, segment]));
+      for (const live of getLivePendingSegments(state)) {
+        if (live.timestampMs >= sinceMs) byId.set(live.segmentId, live);
+      }
+      return [...byId.values()].sort((a, b) => a.timestampMs - b.timestampMs);
+    },
     searchSegments: (id, query, limit) => DatabaseManager.getInstance().searchSegments(id, query, limit),
     searchMeetings: async query => {
       if (!getAnswerSources().meetings) return PAST_MEETING_SEARCH_OFF;

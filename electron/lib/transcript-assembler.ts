@@ -387,6 +387,26 @@ export function handleSpeakerSpeechEnded(appState: AppState, speaker: Transcript
   if (speaker === 'them') startSpeculativeTranslation(appState, buffer);
 }
 
+/** Live unfinalized turns (in-flight buffer + trailing interim) so the meeting agent sees speech before finalization. */
+export function getLivePendingSegments(
+  appState: AppState
+): Array<{ segmentId: string; revision: null; speaker: TranscriptSpeaker; text: string; timestampMs: number }> {
+  const interims = pendingInterims.get(appState);
+  const segments: Array<{ segmentId: string; revision: null; speaker: TranscriptSpeaker; text: string; timestampMs: number }> = [];
+  for (const speaker of Object.keys(appState.transcriptTurnBuffers) as TranscriptSpeaker[]) {
+    const buffer = appState.transcriptTurnBuffers[speaker] as BufferedTranscriptTurn | null;
+    const interim = interims?.[speaker] ?? null;
+    if (buffer) {
+      const baseText = normalizeTranscriptText(appState, buffer.text);
+      const text = interim ? mergeTranscriptText(appState, baseText, interim.text) : baseText;
+      if (text) segments.push({ segmentId: buffer.segmentId, revision: null, speaker, text, timestampMs: buffer.startedAt });
+    } else if (interim?.text) {
+      segments.push({ segmentId: `live-${speaker}`, revision: null, speaker, text: interim.text, timestampMs: interim.startedAt });
+    }
+  }
+  return segments.sort((a, b) => a.timestampMs - b.timestampMs);
+}
+
 /** Writes one assembled turn to the meeting record. The write is synchronous, before any translation is awaited. */
 function recordTranscriptTurn(appState: AppState, speaker: TranscriptSpeaker, turn: Pick<BufferedTranscriptTurn, 'segmentId' | 'revision' | 'startedAt'>, text: string): void {
   appState.recordTranscriptSegment({ segmentId: turn.segmentId, revision: turn.revision, speaker, text, timestampMs: turn.startedAt });

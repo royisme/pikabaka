@@ -80,6 +80,10 @@ export function registerCoreHandlers(appState: AppState): void {
       : CredentialsManager.getInstance().getSttLanguage();
   });
 
+  safeHandle("get-stt-secondary-language", async () => {
+    return SettingsManager.getInstance().get('sttSecondaryLanguage') || '';
+  });
+
   safeHandle("get-ai-response-language", async () => {
     const { CredentialsManager } = require('../services/CredentialsManager');
     return CredentialsManager.getInstance().getAiResponseLanguage();

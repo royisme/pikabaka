@@ -155,10 +155,11 @@ export interface ElectronAPI {
   onSuggestionError: (callback: (error: { error: string }) => void) => () => void
   getInputDevices: () => Promise<Array<{ id: string; name: string }>>
   getOutputDevices: () => Promise<Array<{ id: string; name: string }>>
-  setRecognitionLanguage: (key: string, speaker?: 'them' | 'user') => Promise<{ success: boolean; error?: string }>
+  setRecognitionLanguage: (key: string, speaker?: 'them' | 'user', secondaryKey?: string) => Promise<{ success: boolean; error?: string }>
   getAiResponseLanguages: () => Promise<Array<{ label: string; code: string }>>
   setAiResponseLanguage: (language: string) => Promise<{ success: boolean; error?: string }>
   getSttLanguage: (speaker?: 'them' | 'user') => Promise<string>
+  getSttSecondaryLanguage: () => Promise<string>
   getAiResponseLanguage: () => Promise<string>
   getAnswerStyle: () => Promise<string>
   getPrompts: () => Promise<PromptsReply>
