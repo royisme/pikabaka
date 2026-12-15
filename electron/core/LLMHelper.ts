@@ -41,6 +41,12 @@ function translationThinking(model: string): ThinkingSetting | undefined {
   return thinkingSettings(model)[refusedThinkingSettings.get(model) ?? 0];
 }
 
+function recordRefusedThinking(model: string, attemptedIndex: number): void {
+  if ((refusedThinkingSettings.get(model) ?? 0) <= attemptedIndex) {
+    refusedThinkingSettings.set(model, attemptedIndex + 1);
+  }
+}
+
 export interface TranscriptTranslationRequest {
   provider: 'connection';
   model: string;
@@ -84,7 +90,7 @@ export class LLMHelper {
       anthropic: () => new Anthropic({ apiKey: key, baseURL: c.baseUrl, defaultHeaders: c.headers }),
       gemini: () => new GoogleGenAI({
         apiKey: key,
-        httpOptions: { headers: c.headers, apiVersion: "v1alpha", ...(c.baseUrl.includes('generativelanguage.googleapis.com') ? {} : { baseUrl: c.baseUrl }) },
+        httpOptions: { headers: c.headers, apiVersion: "v1alpha", ...(c.baseUrl && !c.baseUrl.includes('generativelanguage.googleapis.com') ? { baseUrl: c.baseUrl } : {}) },
       }),
     };
   }
@@ -132,7 +138,8 @@ export class LLMHelper {
     history: Array<{ role: 'user' | 'assistant'; content: string }> = [],
     signal?: AbortSignal,
     temperature?: number,
-    thinking?: ThinkingSetting
+    thinking?: ThinkingSetting,
+    maxRetries?: number
   ): AsyncGenerator<string, void, unknown> {
     try {
       signal?.throwIfAborted();
@@ -150,10 +157,11 @@ export class LLMHelper {
               { type: "text" as const, text: userContent },
             ],
           }])],
-        }, { signal });
+        }, { signal, ...(maxRetries === undefined ? {} : { maxRetries }) });
         for await (const event of stream) {
           if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') yield event.delta.text;
         }
+        signal?.throwIfAborted();
         return;
       }
       if (c.type === 'gemini') {
@@ -173,6 +181,7 @@ export class LLMHelper {
         for await (const chunk of stream) {
           if (chunk.text) yield chunk.text;
         }
+        signal?.throwIfAborted();
         return;
       }
       const stream = await clients.openai().chat.completions.create({
@@ -190,11 +199,12 @@ export class LLMHelper {
           }]),
         ],
         ...(c.baseUrl.includes('api.openai.com') ? { max_completion_tokens: 8192 } : { max_tokens: 8192 }),
-      }, { signal });
+      }, { signal, ...(maxRetries === undefined ? {} : { maxRetries }) });
       for await (const chunk of stream) {
         const content = chunk.choices[0]?.delta?.content;
         if (content) yield content;
       }
+      signal?.throwIfAborted();
     } catch (error) {
       throw redactConnectionError(error, c);
     }
@@ -207,17 +217,18 @@ export class LLMHelper {
   /** One short answer from a chosen connection and model (the transcript correction). Temperature 0 is sent to Gemini and OpenAI-style connections; Anthropic models may refuse the parameter. Gemini models get the lowest thinking setting (with 400 fallback) so corrections do not time out thinking. */
   public async completeViaConnection(connection: Connection, model: string, systemPrompt: string, userContent: string, signal: AbortSignal): Promise<string> {
     const trimmedModel = model.trim();
+    const thinkingIndex = refusedThinkingSettings.get(trimmedModel) ?? 0;
     const thinking = connection.type === 'gemini' ? translationThinking(trimmedModel) : undefined;
     try {
       let text = '';
-      for await (const part of this.streamViaConnectionChat(connection, model, systemPrompt, userContent, undefined, [], signal, 0, thinking)) text += part;
+      for await (const part of this.streamViaConnectionChat(connection, trimmedModel, systemPrompt, userContent, undefined, [], signal, 0, thinking, 0)) text += part;
       return text;
     } catch (error) {
       const status = Number((error as { status?: unknown } | null)?.status);
       if (status !== 400 || !thinking || signal.aborted) throw error;
-      refusedThinkingSettings.set(trimmedModel, (refusedThinkingSettings.get(trimmedModel) ?? 0) + 1);
+      recordRefusedThinking(trimmedModel, thinkingIndex);
       console.warn('[LLMHelper] The host rejected a thinking setting for correction; trying the next one');
-      return this.completeViaConnection(connection, model, systemPrompt, userContent, signal);
+      return this.completeViaConnection(connection, trimmedModel, systemPrompt, userContent, signal);
     }
   }
 
@@ -290,14 +301,16 @@ export class LLMHelper {
     request: TranscriptTranslationRequest,
     onProgress?: (textSoFar: string) => void
   ): Promise<string> {
+    const model = request.model?.trim() ?? '';
+    const thinking = translationThinking(model);
+    const thinkingIndex = refusedThinkingSettings.get(model) ?? 0;
     try {
       return await this.translateOnce(request, onProgress);
     } catch (error) {
       // A 400 while a thinking setting was sent: ask again with the next setting, or none when none is left.
       const status = Number((error as { status?: unknown } | null)?.status);
-      const model = request.model?.trim() ?? '';
-      if (status !== 400 || !translationThinking(model)) throw redactConnectionError(error, request.connection);
-      refusedThinkingSettings.set(model, (refusedThinkingSettings.get(model) ?? 0) + 1);
+      if (status !== 400 || !thinking) throw redactConnectionError(error, request.connection);
+      recordRefusedThinking(model, thinkingIndex);
       console.warn('[LLMHelper] The host rejected a thinking setting; trying the next one');
       return this.translateTranscriptText(request, onProgress);
     }

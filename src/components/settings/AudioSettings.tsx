@@ -294,7 +294,7 @@ export function useAudioSettings({ isOpen, isActive }: { isOpen: boolean; isActi
                 matches
                     ? {
                           ok: true,
-                          text: `Saved: ${sttProvider}${sttProvider in STT_MODEL_DEFAULTS ? ` · ${heldModel || 'default model'}` : ''} · their audio ${theirDisplay} · you ${label(yours)}. ${running ? 'The running meeting restarted its recognition with these.' : 'They apply from your next meeting.'}`,
+                          text: `Saved: ${sttProvider}${sttProvider in STT_MODEL_DEFAULTS ? ` · ${heldModel || 'default model'}` : ''} · their audio ${theirDisplay} · you ${label(yours)}. ${running ? 'A running meeting uses the saved settings.' : 'They apply from your next meeting.'}`,
                       }
                     : { ok: false, text: 'Saved, but the app reports different values. Close this window and open it again to see what is in effect.' }
             );

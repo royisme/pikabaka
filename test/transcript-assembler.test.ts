@@ -5,6 +5,8 @@ import {
   mergeTranscriptText,
   endsSentence,
   isSupersededRevision,
+  bufferFinalTranscriptChunk,
+  noteTranscriptActivity,
   type TranscriptAssemblerThresholds,
 } from '../electron/lib/transcript-assembler';
 import { buildTranscriptTranslationPrompt } from '../electron/transcript/translationExecutor';
@@ -298,5 +300,46 @@ t.test('isSupersededRevision drops results for an older revision, and only those
   t.equal(isSupersededRevision(latest, 'seg1', 2), false, 'current revision');
   t.equal(isSupersededRevision(latest, 'seg1', undefined), false, 'no revision is never superseded');
   t.equal(isSupersededRevision(latest, 'unknown', 1), true, 'a segment with no recorded revision (cleared on reset) drops the result');
+  t.end();
+});
+
+// ---------------------------------------------------------------------------
+// 7. reopen silence is measured from when the new speech started
+// ---------------------------------------------------------------------------
+t.test('a long spoken continuation reopens the flushed turn by when the new speech started', (t) => {
+  const fresh = () => ({
+    transcriptAssemblerProfile: 'sentence_bias',
+    transcriptTurnBuffers: { them: null, user: null },
+    lastFlushedTranscriptTurns: {
+      them: {
+        segmentId: 'seg_flushed', text: 'Invented rollout starts', startedAt: 1000, lastUpdatedAt: 1100,
+        flushedAt: 1100, confidence: 0.9, revision: 1, endedSentence: false, ragFed: false, sealTimer: null,
+      },
+      user: null,
+    },
+    transcriptSegmentRevisions: new Map<string, number>(),
+    getRAGManager: () => null,
+    recordTranscriptSegment: () => {},
+  }) as any;
+
+  // New speech began at 2000; its final arrives at 4600 (3.5s after the last final, but only 0.9s of silence).
+  const state = fresh();
+  noteTranscriptActivity(state, 'them', 2000, 'next Tuesday');
+  noteTranscriptActivity(state, 'them', 3000, 'next Tuesday at nine');
+  bufferFinalTranscriptChunk(state, 'them', 'next Tuesday at nine', 4600, 0.9);
+  const reopened = state.transcriptTurnBuffers.them;
+  t.equal(reopened?.segmentId, 'seg_flushed', 'reopened the flushed turn');
+  t.equal(reopened?.revision, 2);
+  t.equal(reopened?.text, 'Invented rollout starts next Tuesday at nine');
+  if (reopened?.flushTimer) clearTimeout(reopened.flushTimer);
+
+  // New speech began at 4500, 3.4s after the last final: real silence, so it starts a new turn.
+  const quiet = fresh();
+  noteTranscriptActivity(quiet, 'them', 4500, 'next Tuesday');
+  bufferFinalTranscriptChunk(quiet, 'them', 'next Tuesday', 4600, 0.9);
+  const separate = quiet.transcriptTurnBuffers.them;
+  t.not(separate?.segmentId, 'seg_flushed', 'real silence starts a new turn');
+  t.equal(separate?.revision, 1);
+  if (separate?.flushTimer) clearTimeout(separate.flushTimer);
   t.end();
 });

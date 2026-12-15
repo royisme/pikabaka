@@ -4,6 +4,7 @@ import { scenarioInstruction, type Scenario } from '../llm/scenario';
 import type { AgentModel } from './models';
 import type { GateKind, GateLine } from './gate';
 import { classifyTranslationError } from '../transcript/translationError';
+import { CircuitBreaker } from '../lib/circuit-breaker';
 
 // A proactive card: one short suggestion for the user, written by the chat model when the gate says
 // help is wanted. The transcript is in the prompt (the assist run has no tools and no files), the
@@ -54,6 +55,28 @@ function withoutThinking(text: string): string {
   return closed.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<think>[\s\S]*$/i, '').trim();
 }
 
+export const CARD_MAX_LINES = 6;
+export const CARD_MAX_LINE_CHARS = 500;
+
+export function boundCardLines(lines: readonly GateLine[], maxLines = CARD_MAX_LINES, maxLineChars = CARD_MAX_LINE_CHARS): GateLine[] {
+  return lines.slice(-maxLines).map(line => {
+    const clean = line.text.replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxLineChars) return { speaker: line.speaker, text: clean };
+    return { speaker: line.speaker, text: `…${clean.slice(-(maxLineChars - 1))}` };
+  });
+}
+
+/** Backs off proactive card requests after consecutive transport failures for the same model target. */
+export const cardBreaker = new CircuitBreaker({
+  failureThreshold: 2,
+  baseCooldownMs: 30_000,
+  maxCooldownMs: 300_000,
+});
+
+export function resetCardBreaker(): void {
+  cardBreaker.reset();
+}
+
 export async function runAssist(
   model: AgentModel,
   input: { kind: GateKind; lines: GateLine[]; language: string; spokenLanguageKey: string; style: string; scenario?: Scenario },
@@ -63,7 +86,7 @@ export async function runAssist(
   if (!goal) return { stop: 'none', skip: 'no_goal' };
   const catalogModel = model.models.getModel(model.ref.provider as never, model.ref.modelId as never);
   if (!catalogModel) return { stop: 'none', skip: 'no_model' };
-  const transcript = input.lines.map(line => `${line.speaker}: ${line.text.replace(/\s+/g, ' ').trim()}`).join('\n');
+  const transcript = boundCardLines(input.lines).map(line => `${line.speaker}: ${line.text}`).join('\n');
   const scenario = scenarioInstruction(input.scenario);
   const manner = input.style.trim().slice(0, ANSWER_STYLE_MAX_LENGTH) || DEFAULT_ANSWER_STYLE;
   // Minimal reasoning: a card is read in one to three seconds, so a model must not spend its budget thinking. It is

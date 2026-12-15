@@ -9,6 +9,29 @@ import { safeHandle } from "./safeHandle"
 import { reconfigureSttProvider } from "../lib/audio-pipeline"
 
 export function registerSttHandlers(appState: AppState): void {
+  // A changed key for the active service rebuilds its streams. A removed key must not rebuild (that would
+  // throw "not configured" and fail the removal); between meetings the retained idle streams are dropped instead.
+  const applySttKeyChange = async (
+    cm: { getSttProvider: () => string },
+    provider: string,
+    before: string | undefined,
+    after: string | undefined,
+  ): Promise<void> => {
+    if (cm.getSttProvider() !== provider) return;
+    if (after) {
+      if (before !== after || !appState.googleSTT) await reconfigureSttProvider(appState);
+      return;
+    }
+    if (appState.getIsMeetingActive()) return;
+    for (const stream of ['googleSTT', 'googleSTT_User'] as const) {
+      const current = appState[stream];
+      if (!current) continue;
+      try { current.stop(); } catch { /* already stopped */ }
+      try { current.removeAllListeners(); } catch { /* not an emitter */ }
+      appState[stream] = null;
+    }
+  };
+
   // ==========================================
   // STT Provider Management Handlers
   // ==========================================
@@ -37,10 +60,15 @@ export function registerSttHandlers(appState: AppState): void {
   safeHandle("set-stt-provider", async (_, provider: 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'gemini' | 'local') => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
-      CredentialsManager.getInstance().setSttProvider(provider);
+      const cm = CredentialsManager.getInstance();
+      const changed = cm.getSttProvider() !== provider;
+      cm.setSttProvider(provider);
 
-      // Reconfigure the audio pipeline to use the new STT provider
-      await reconfigureSttProvider(appState);
+      // Reconfigure only when the active provider actually changed so saving other settings does not rebuild streams;
+      // a missing stream means a previous switch failed, so saving again retries the rebuild.
+      if (changed || !appState.googleSTT) {
+        await reconfigureSttProvider(appState);
+      }
 
       return { success: true };
     } catch (error: unknown) {
@@ -55,8 +83,13 @@ export function registerSttHandlers(appState: AppState): void {
       return { success: false, error: 'This speech service has no model to choose' };
     }
     const { CredentialsManager } = require('../services/CredentialsManager');
-    CredentialsManager.getInstance().setSttModel(provider, model);
-    await reconfigureSttProvider(appState);
+    const cm = CredentialsManager.getInstance();
+    const before = cm.getSttModel(provider);
+    cm.setSttModel(provider, model);
+    const changed = before !== cm.getSttModel(provider);
+    if ((changed || !appState.googleSTT) && cm.getSttProvider() === provider) {
+      await reconfigureSttProvider(appState);
+    }
     return { success: true };
   });
 
@@ -104,7 +137,10 @@ export function registerSttHandlers(appState: AppState): void {
   safeHandle("set-groq-stt-api-key", async (_, apiKey: string) => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
-      CredentialsManager.getInstance().setGroqSttApiKey(apiKey);
+      const cm = CredentialsManager.getInstance();
+      const before = cm.getGroqSttApiKey();
+      cm.setGroqSttApiKey(apiKey);
+      await applySttKeyChange(cm, 'groq', before, cm.getGroqSttApiKey());
       return { success: true };
     } catch (error: unknown) {
       console.error("Error saving Groq STT API key:", error);
@@ -115,7 +151,10 @@ export function registerSttHandlers(appState: AppState): void {
   safeHandle("set-openai-stt-api-key", async (_, apiKey: string) => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
-      CredentialsManager.getInstance().setOpenAiSttApiKey(apiKey);
+      const cm = CredentialsManager.getInstance();
+      const before = cm.getOpenAiSttApiKey();
+      cm.setOpenAiSttApiKey(apiKey);
+      await applySttKeyChange(cm, 'openai', before, cm.getOpenAiSttApiKey());
       return { success: true };
     } catch (error: unknown) {
       console.error("Error saving OpenAI STT API key:", error);
@@ -126,7 +165,10 @@ export function registerSttHandlers(appState: AppState): void {
   safeHandle("set-deepgram-api-key", async (_, apiKey: string) => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
-      CredentialsManager.getInstance().setDeepgramApiKey(apiKey);
+      const cm = CredentialsManager.getInstance();
+      const before = cm.getDeepgramApiKey();
+      cm.setDeepgramApiKey(apiKey);
+      await applySttKeyChange(cm, 'deepgram', before, cm.getDeepgramApiKey());
       return { success: true };
     } catch (error: unknown) {
       console.error("Error saving Deepgram API key:", error);
@@ -137,10 +179,14 @@ export function registerSttHandlers(appState: AppState): void {
   safeHandle("set-groq-stt-model", async (_, model: string) => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
-      CredentialsManager.getInstance().setGroqSttModel(model);
+      const cm = CredentialsManager.getInstance();
+      const before = cm.getGroqSttModel();
+      cm.setGroqSttModel(model);
+      const changed = before !== cm.getGroqSttModel();
 
-      // Reconfigure the audio pipeline to use the new model
-      await reconfigureSttProvider(appState);
+      if ((changed || !appState.googleSTT) && cm.getSttProvider() === 'groq') {
+        await reconfigureSttProvider(appState);
+      }
 
       return { success: true };
     } catch (error: unknown) {
@@ -152,7 +198,10 @@ export function registerSttHandlers(appState: AppState): void {
   safeHandle("set-elevenlabs-api-key", async (_, apiKey: string) => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
-      CredentialsManager.getInstance().setElevenLabsApiKey(apiKey);
+      const cm = CredentialsManager.getInstance();
+      const before = cm.getElevenLabsApiKey();
+      cm.setElevenLabsApiKey(apiKey);
+      await applySttKeyChange(cm, 'elevenlabs', before, cm.getElevenLabsApiKey());
       return { success: true };
     } catch (error: unknown) {
       console.error("Error saving ElevenLabs API key:", error);
@@ -163,7 +212,10 @@ export function registerSttHandlers(appState: AppState): void {
   safeHandle("set-azure-api-key", async (_, apiKey: string) => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
-      CredentialsManager.getInstance().setAzureApiKey(apiKey);
+      const cm = CredentialsManager.getInstance();
+      const before = cm.getAzureApiKey();
+      cm.setAzureApiKey(apiKey);
+      await applySttKeyChange(cm, 'azure', before, cm.getAzureApiKey());
       return { success: true };
     } catch (error: unknown) {
       console.error("Error saving Azure API key:", error);
@@ -184,10 +236,13 @@ export function registerSttHandlers(appState: AppState): void {
   safeHandle("set-azure-region", async (_, region: string) => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
-      CredentialsManager.getInstance().setAzureRegion(region);
+      const cm = CredentialsManager.getInstance();
+      const changed = (cm.getAzureRegion() || '') !== region;
+      cm.setAzureRegion(region);
 
-      // Reconfigure the pipeline since region changes the endpoint URL
-      await reconfigureSttProvider(appState);
+      if ((changed || !appState.googleSTT) && cm.getSttProvider() === 'azure') {
+        await reconfigureSttProvider(appState);
+      }
 
       return { success: true };
     } catch (error: unknown) {
@@ -199,7 +254,10 @@ export function registerSttHandlers(appState: AppState): void {
   safeHandle("set-ibmwatson-api-key", async (_, apiKey: string) => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
-      CredentialsManager.getInstance().setIbmWatsonApiKey(apiKey);
+      const cm = CredentialsManager.getInstance();
+      const before = cm.getIbmWatsonApiKey();
+      cm.setIbmWatsonApiKey(apiKey);
+      await applySttKeyChange(cm, 'ibmwatson', before, cm.getIbmWatsonApiKey());
       return { success: true };
     } catch (error: unknown) {
       console.error("Error saving IBM Watson API key:", error);
@@ -211,7 +269,9 @@ export function registerSttHandlers(appState: AppState): void {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
       const cm = CredentialsManager.getInstance();
+      const before = cm.getGeminiApiKey();
       cm.setGeminiApiKey(apiKey);
+      await applySttKeyChange(cm, 'gemini', before, cm.getGeminiApiKey());
       // The same key serves the AI connection; embeddings that use it must follow it.
       if (cm.getEmbeddingUse().connectionId === 'gemini') {
         await appState.getRAGManager()?.initializeEmbeddings(buildEmbeddingConfig(cm), { force: true });
@@ -226,7 +286,10 @@ export function registerSttHandlers(appState: AppState): void {
   safeHandle("set-soniox-api-key", async (_, apiKey: string) => {
     try {
       const { CredentialsManager } = require('../services/CredentialsManager');
-      CredentialsManager.getInstance().setSonioxApiKey(apiKey);
+      const cm = CredentialsManager.getInstance();
+      const before = cm.getSonioxApiKey();
+      cm.setSonioxApiKey(apiKey);
+      await applySttKeyChange(cm, 'soniox', before, cm.getSonioxApiKey());
       return { success: true };
     } catch (error: unknown) {
       console.error("Error saving Soniox API key:", error);

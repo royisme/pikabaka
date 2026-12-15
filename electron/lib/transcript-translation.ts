@@ -391,6 +391,10 @@ export function noteParagraphRow(appState: AppState, segmentId: string, revision
   }, PARAGRAPH_CHECK_MS);
 }
 
+export function sealParagraphGroup(): void {
+  paragraphQueue.sealGroup();
+}
+
 /**
  * The second pass. Sentences translated one by one miss what came before them, so the rows of the
  * last minute are joined into one paragraph and translated again as a whole. The paragraph then

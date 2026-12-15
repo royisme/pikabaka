@@ -7,6 +7,8 @@ import { editConnectionHeaders, type HeaderEdit } from '../services/connectionHe
 import { redactConnectionError, type ConnectionSecrets } from '../services/connectionSecrets'
 import { buildEmbeddingConfig } from '../rag/embeddingConfig'
 import { fetchConnectionModels } from "../utils/connectionModels"
+import { resetCardBreaker } from '../agent/assist'
+import { resetCorrectionBreaker } from '../lib/transcript-correction'
 
 // Connections (type, host, key) and the agent's own model. The key never leaves the main process:
 // the list says only whether one is saved, and a missing `apiKey` on save leaves it as it is.
@@ -24,6 +26,8 @@ export function registerConnectionHandlers(appState: AppState): void {
     const previous = input.id ? cm.resolveConnection(input.id) : undefined
     const result = cm.saveConnection(input)
     if ('error' in result) return { success: false, error: result.error }
+    resetCardBreaker()
+    resetCorrectionBreaker()
     const current = cm.resolveConnection(result.id)
     if (cm.getEmbeddingUse().connectionId === result.id &&
         JSON.stringify([previous?.type, previous?.baseUrl, previous?.apiKey, previous?.headers]) !== JSON.stringify([current?.type, current?.baseUrl, current?.apiKey, current?.headers])) {

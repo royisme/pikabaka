@@ -395,8 +395,8 @@ export class SessionTracker {
             const finalSegment = { ...this.lastInterimThem, final: true };
             this.addTranscript(finalSegment);
             this.lastInterimThem = null;
-        this.lastInterimUser = null;
         }
+        this.lastInterimUser = null;
     }
 
     // ============================================

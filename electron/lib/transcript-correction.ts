@@ -1,4 +1,5 @@
 import { classifyTranslationError } from '../transcript/translationError';
+import { CircuitBreaker } from './circuit-breaker';
 
 /** Kept in one place so the owner can tune it. */
 export const CORRECTION_SYSTEM_PROMPT =
@@ -21,6 +22,19 @@ export type CorrectionComplete = (system: string, user: string, signal: AbortSig
 
 const label = (speaker: CorrectionSpeaker): string => (speaker === 'user' ? 'You' : 'Them');
 
+/** Pauses correction requests after consecutive failures on the same provider+model target. */
+const correctionBreaker = new CircuitBreaker({
+  failureThreshold: 3,
+  baseCooldownMs: 30_000,
+  maxCooldownMs: 300_000,
+  probeGating: true,
+  onOpen: cooldownMs => console.warn('[Main] Transcript correction paused after repeated failures', { cooldownMs }),
+});
+
+export function resetCorrectionBreaker(): void {
+  correctionBreaker.reset();
+}
+
 export function buildCorrectionUser(scenario: string | undefined, earlier: CorrectionLine[], line: CorrectionLine): string {
   const lines = earlier.slice(-CORRECTION_MAX_EARLIER_LINES).map((item) => `${label(item.speaker)}: ${item.text}`).join('\n');
   return `Scenario: ${scenario?.trim() || 'none'}\n\nEarlier lines:\n${lines}\n\nLINE (${label(line.speaker)}): ${line.text}`;
@@ -34,6 +48,37 @@ function parseCorrection(raw: string): string | undefined {
   return typeof parsed.text === 'string' ? parsed.text.trim() : undefined;
 }
 
+async function correctLineOutcome(params: {
+  line: CorrectionLine;
+  earlier: CorrectionLine[];
+  scenario?: string;
+  complete: CorrectionComplete;
+  timeoutMs?: number;
+}): Promise<{ text: string; requestFailed: boolean }> {
+  const { line, earlier, scenario, complete, timeoutMs = CORRECTION_TIMEOUT_MS } = params;
+  const original = line.text.trim();
+  if (original.length < MIN_CORRECTABLE_CHARS) return { text: line.text, requestFailed: false };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const aborted = new Promise<never>((_, reject) => {
+      controller.signal.addEventListener('abort', () => reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' })), { once: true });
+    });
+    const raw = await Promise.race([complete(CORRECTION_SYSTEM_PROMPT, buildCorrectionUser(scenario, earlier, line), controller.signal), aborted]);
+    const text = parseCorrection(raw);
+    if (!text || text.length > original.length * 2 + 20 || text.length < original.length * 0.7) {
+      return { text: line.text, requestFailed: false };
+    }
+    return { text, requestFailed: false };
+  } catch (error) {
+    const isSyntax = error instanceof SyntaxError;
+    console.warn('[Main] Transcript correction failed:', isSyntax ? 'bad-json' : classifyTranslationError(error));
+    return { text: line.text, requestFailed: !isSyntax };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * The line with clearly misheard words fixed, or the line itself on any doubt: bad JSON, an empty
  * or runaway answer, a timeout or a failed request. Failures are logged by class only, never the text.
@@ -45,25 +90,7 @@ export async function correctLine(params: {
   complete: CorrectionComplete;
   timeoutMs?: number;
 }): Promise<string> {
-  const { line, earlier, scenario, complete, timeoutMs = CORRECTION_TIMEOUT_MS } = params;
-  const original = line.text.trim();
-  if (original.length < MIN_CORRECTABLE_CHARS) return line.text;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const aborted = new Promise<never>((_, reject) => {
-      controller.signal.addEventListener('abort', () => reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' })), { once: true });
-    });
-    const raw = await Promise.race([complete(CORRECTION_SYSTEM_PROMPT, buildCorrectionUser(scenario, earlier, line), controller.signal), aborted]);
-    const text = parseCorrection(raw);
-    if (!text || text.length > original.length * 2 + 20 || text.length < original.length * 0.7) return line.text;
-    return text;
-  } catch (error) {
-    console.warn('[Main] Transcript correction failed:', error instanceof SyntaxError ? 'bad-json' : classifyTranslationError(error));
-    return line.text;
-  } finally {
-    clearTimeout(timer);
-  }
+  return (await correctLineOutcome(params)).text;
 }
 
 /**
@@ -76,24 +103,37 @@ export async function correctTurn(params: {
   scenario?: string;
   complete: CorrectionComplete;
   isLatest: () => boolean;
+  timeoutMs?: number;
+  targetKey: string;
+  breaker?: CircuitBreaker;
 }): Promise<string | null> {
-  const corrected = await correctLine(params);
-  if (corrected.trim() === params.line.text.trim()) return null;
-  return params.isLatest() ? corrected : null;
+  if (params.line.text.trim().length < MIN_CORRECTABLE_CHARS) return null;
+  const breaker = params.breaker ?? correctionBreaker;
+  breaker.startProbe(params.targetKey, params.timeoutMs ?? CORRECTION_TIMEOUT_MS);
+  const outcome = await correctLineOutcome(params);
+  if (outcome.requestFailed) breaker.recordFailure(params.targetKey);
+  else breaker.recordSuccess(params.targetKey);
+  if (outcome.text.trim() === params.line.text.trim()) return null;
+  return params.isLatest() ? outcome.text : null;
 }
 
-/** The connection and model for correction, or undefined when it is off or not usable. */
+/** The connection and model for correction, or undefined when it is off, not usable, or in cooldown. */
 export function resolveCorrectionTarget<C>(cm: {
   getTranscriptCorrectionEnabled(): boolean;
   getTranscriptCorrectionProvider(): string;
   getTranscriptCorrectionModel(): string;
   resolveConnection(id: string): C | undefined;
   isConnectionReady(id: string): boolean;
-}): { connection: C; model: string } | undefined {
-  if (!cm.getTranscriptCorrectionEnabled()) return undefined;
+}, breaker: CircuitBreaker = correctionBreaker): { connection: C; model: string; targetKey: string } | undefined {
+  if (!cm.getTranscriptCorrectionEnabled()) {
+    breaker.reset();
+    return undefined;
+  }
   const model = cm.getTranscriptCorrectionModel().trim();
   const provider = cm.getTranscriptCorrectionProvider();
   const connection = cm.resolveConnection(provider);
   if (!model || !connection || !cm.isConnectionReady(provider)) return undefined;
-  return { connection, model };
+  const targetKey = `${provider}\0${model}`;
+  if (!breaker.allow(targetKey)) return undefined;
+  return { connection, model, targetKey };
 }

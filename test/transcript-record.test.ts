@@ -4,8 +4,10 @@ import {
   bufferFinalTranscriptChunk,
   clearPendingInterimTranscript,
   getLivePendingSegments,
+  getTranscriptAssemblerThresholds,
   noteTranscriptActivity,
   resetBufferedTranscriptTurns,
+  shouldReopenFlushedTurn,
   type BufferedTranscriptTurn,
   type FlushedTranscriptTurn,
 } from '../electron/lib/transcript-assembler';
@@ -202,4 +204,26 @@ t.test('SessionTracker includes live unfinalized interim lines in context and la
   const ctx = tracker.getFormattedContext(120);
   t.notMatch(ctx, /Invented live question in progress/, 'superseded interim is replaced once finalized');
   t.match(ctx, /\[THEM\]: Invented final question\./);
+});
+
+t.test('sentence_bias thresholds block reopening across >3.2s silence or unbounded turn durations', async (t) => {
+  const thresholds = getTranscriptAssemblerThresholds({ transcriptAssemblerProfile: 'sentence_bias' } as AppState);
+  t.equal(
+    shouldReopenFlushedTurn({ endedSentence: false, lastUpdatedAt: 10_000, startedAt: 9_000 }, 13_300, thresholds),
+    false,
+    '3.3s gap exceeds sentence_bias reopenWindowMs',
+  );
+  t.equal(
+    shouldReopenFlushedTurn({ endedSentence: false, lastUpdatedAt: 34_000, startedAt: 5_000 }, 35_000, thresholds),
+    false,
+    'turn older than maxTurnDurationMs does not reopen',
+  );
+});
+
+t.test('flushInterimTranscript clears a trailing user interim even when no them interim is pending', async (t) => {
+  const tracker = new SessionTracker();
+  const base = Date.now() - 30_000;
+  tracker.handleTranscript({ speaker: 'user', text: 'Invented trailing user draft', timestamp: base, final: false });
+  tracker.flushInterimTranscript();
+  t.notMatch(tracker.getFormattedContext(120), /Invented trailing user draft/);
 });

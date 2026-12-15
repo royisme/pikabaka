@@ -8,7 +8,7 @@ import { VectorStore } from '../rag/VectorStore';
 import { MeetingAgent } from './MeetingAgent';
 import { resolveAgentModel, createGateClassify } from './models';
 import { Gate, type GateClassify, type GateDecision } from './gate';
-import { runAssistWithFallback, type AssistCard, type AssistResult } from './assist';
+import { boundCardLines, cardBreaker, runAssistWithFallback, type AssistCard, type AssistResult } from './assist';
 import { randomUUID } from 'node:crypto';
 import { ApprovalBroker } from './approval';
 import { appendCardOutcome, appendGateDecision, type CardOutcome } from './gateLog';
@@ -104,8 +104,10 @@ export function getGate(): Gate {
     now: () => Date.now(),
     getSegmentRevision: (meetingId, segmentId) => manager().getSegmentRevision(meetingId, segmentId),
     isMeetingActive: meetingId => AppState.getInstance().getCurrentMeetingId() === meetingId,
-    getLines: meetingId => manager().getRecentSegments(meetingId, Date.now() - 3 * 60_000).slice(-6)
-      .map(segment => ({ speaker: segment.speaker === 'user' ? 'You' as const : 'Them' as const, text: segment.text })),
+    getLines: meetingId => boundCardLines(
+      manager().getRecentSegments(meetingId, Date.now() - 3 * 60_000)
+        .map(segment => ({ speaker: segment.speaker === 'user' ? 'You' as const : 'Them' as const, text: segment.text })),
+    ),
     getUserLanguage: () => cm.getSttLanguageUser(),
     getScenario: () => getScenario()?.brief?.trim() || undefined,
     log: decision => appendGateDecision(app.getPath('userData'), decision),
@@ -113,13 +115,31 @@ export function getGate(): Gate {
   return gate;
 }
 
+const CARD_TIMEOUT_MS = 15_000;
+let activeCard: { meetingId: string; controller: AbortController; reason?: 'superseded' | 'stopped' } | undefined;
+
+export function cancelActiveCard(meetingId: string): void {
+  if (!activeCard || activeCard.meetingId !== meetingId) return;
+  activeCard.reason = 'stopped';
+  activeCard.controller.abort();
+  activeCard = undefined;
+}
+
 /** Drafts the card for a gate decision that passed (mode on); undefined when there is nothing to say. */
 export async function draftCard(decision: GateDecision): Promise<AssistCard | undefined> {
   const state = AppState.getInstance();
   const cm = CredentialsManager.getInstance();
   if (!decision.kind || state.getCurrentMeetingId() !== decision.meetingId) return undefined;
+  if (activeCard) {
+    activeCard.reason = 'superseded';
+    activeCard.controller.abort();
+  }
+  const card: NonNullable<typeof activeCard> = { meetingId: decision.meetingId, controller: new AbortController() };
+  activeCard = card;
   const started = Date.now();
-  const signal = AbortSignal.timeout(15_000);
+  const timeoutSignal = AbortSignal.timeout(CARD_TIMEOUT_MS);
+  const signal = AbortSignal.any([timeoutSignal, card.controller.signal]);
+  let targetKey = '';
   const record = (outcome: CardOutcome['outcome'], result?: AssistResult & { plain?: true }, status?: number) => {
     try {
       appendCardOutcome(app.getPath('userData'), { card: true, time: Date.now(), meetingId: decision.meetingId, segmentId: decision.segmentId, outcome, cardLatencyMs: Date.now() - started, stop: result?.stop, tokens: result?.tokens, plain: result?.plain, status });
@@ -128,18 +148,45 @@ export async function draftCard(decision: GateDecision): Promise<AssistCard | un
   try {
     const resolved = await resolveAgentModel(cm, 'card', true);
     if (!resolved.ok) { record('error:no_model'); return undefined; }
-    const lines = DatabaseManager.getInstance().getRecentSegments(decision.meetingId, Date.now() - 3 * 60_000).slice(-6)
+    targetKey = `${resolved.model.ref.provider}\0${resolved.model.ref.modelId}`;
+    if (!cardBreaker.allow(targetKey)) { record('skip:cooldown'); return undefined; }
+    if (card.controller.signal.aborted || state.getCurrentMeetingId() !== decision.meetingId) {
+      record(`skip:${card.reason ?? 'meeting_ended'}`);
+      return undefined;
+    }
+    const lines = DatabaseManager.getInstance().getRecentSegments(decision.meetingId, Date.now() - 3 * 60_000)
       .map(segment => ({ speaker: segment.speaker === 'user' ? 'You' as const : 'Them' as const, text: segment.text }));
     const plainModel = async () => { const plain = await resolveAgentModel(cm, 'card'); return plain.ok ? plain.model : undefined; };
     const result = await runAssistWithFallback(resolved.model, plainModel, { kind: decision.kind, lines, language: cm.getAiResponseLanguage(), spokenLanguageKey: cm.getSttLanguageUser(), style: cm.getAnswerStyle(), scenario: getScenario() }, signal);
-    if (!result.text || state.getCurrentMeetingId() !== decision.meetingId) { record(signal.aborted ? 'timeout' : `skip:${result.skip ?? 'meeting_ended'}`, result); return undefined; }
+    if (card.controller.signal.aborted || state.getCurrentMeetingId() !== decision.meetingId) {
+      record(`skip:${card.reason ?? 'meeting_ended'}`, result);
+      return undefined;
+    }
+    if (!result.text) {
+      if (timeoutSignal.aborted || result.skip === 'aborted') {
+        cardBreaker.recordFailure(targetKey);
+        record('timeout', result);
+      } else {
+        cardBreaker.recordSuccess(targetKey);
+        record(`skip:${result.skip ?? 'empty'}`, result);
+      }
+      return undefined;
+    }
+    cardBreaker.recordSuccess(targetKey);
     record('drafted', result);
     return { id: randomUUID(), meetingId: decision.meetingId, segmentId: decision.segmentId, kind: decision.kind, text: result.text, time: Date.now() };
   } catch (error) {
+    if (card.controller.signal.aborted || state.getCurrentMeetingId() !== decision.meetingId) {
+      record(`skip:${card.reason ?? 'meeting_ended'}`);
+      return undefined;
+    }
+    if (targetKey) cardBreaker.recordFailure(targetKey);
     // The HTTP status in the provider's message is a number, safe for the log; the message itself is not kept.
     const status = /\b[45]\d\d\b/.exec(error instanceof Error ? error.message : '')?.[0];
-    record(signal.aborted ? 'timeout' : `error:${classifyTranslationError(error)}`, undefined, status ? Number(status) : undefined);
+    record(timeoutSignal.aborted ? 'timeout' : `error:${classifyTranslationError(error)}`, undefined, status ? Number(status) : undefined);
     reportAgentError(error, decision.meetingId);
     return undefined;
+  } finally {
+    if (activeCard === card) activeCard = undefined;
   }
 }

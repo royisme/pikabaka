@@ -59,3 +59,35 @@ t.test('a paragraph whose rows are gone is dropped, and a later report updates i
   const again = upsertTranscriptSegment(once, { ...paragraphEvent, translatedText: 'P2', translationState: 'complete' });
   t.same(again.map((r) => [r.segmentId, r.translatedText]), [['para1', 'P2']]);
 });
+
+t.test('continuous 12s sentences still form a paragraph (the gap is saying time, not silence)', async (t) => {
+  const queue = new ParagraphQueue();
+  for (let i = 0; i < 4; i++) queue.note(`s${i}`, 1, `Invented sentence number ${i}.`, i * 12_000);
+  const due = queue.takeDue(70_000);
+  t.same(due?.map((row) => row.segmentId), ['s0', 's1', 's2', 's3']);
+  t.equal(queue.size(), 0);
+});
+
+t.test('sealGroup prevents merging rows across an intervening user turn', async (t) => {
+  const queue = new ParagraphQueue();
+  queue.note('turn1_a', 1, 'Invented teacher prompt.', 0);
+  queue.sealGroup();
+  queue.note('turn2_a', 1, 'Invented next prompt.', 3_000);
+  queue.note('turn2_b', 1, 'Invented target phrase.', 5_000);
+
+  const due = queue.takeDue(PARAGRAPH_AFTER_MS + 10_000);
+  t.same(due?.map((row) => row.segmentId), ['turn2_a', 'turn2_b']);
+});
+
+t.test('updating a sealed row (e.g. async correction) preserves the speaker boundary', async (t) => {
+  const queue = new ParagraphQueue();
+  queue.note('turn1_a', 1, 'Invented draft line.', 0);
+  queue.sealGroup();
+  queue.note('turn2_a', 1, 'Invented next prompt.', 3_000);
+  queue.note('turn2_b', 1, 'Invented target phrase.', 5_000);
+  // Async correction updates the sealed row after the user spoke.
+  queue.note('turn1_a', 2, 'Invented corrected line.', 6_000);
+
+  const due = queue.takeDue(PARAGRAPH_AFTER_MS + 10_000);
+  t.same(due?.map((row) => row.segmentId), ['turn2_a', 'turn2_b']);
+});

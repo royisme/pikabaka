@@ -36,7 +36,9 @@ import { RAGManager } from "./rag/RAGManager"
 import { buildEmbeddingConfig } from "./rag/embeddingConfig"
 import { buildMeetingSummaryText } from "./rag/meetingSummaryIndex"
 import { DatabaseManager } from "./db/DatabaseManager"
-import { getMeetingAgent, getGate, refreshGate } from './agent/instance'
+import { getMeetingAgent, getGate, refreshGate, cancelActiveCard } from './agent/instance'
+import { resetCardBreaker } from './agent/assist'
+import { resetCorrectionBreaker } from './lib/transcript-correction'
 import { type MeetingAgent, reportAgentError } from './agent/MeetingAgent'
 import {
   setupAutoUpdater as setupAutoUpdaterFn,
@@ -419,6 +421,8 @@ export class AppState {
     this.setMicrophoneMuted(false);
     this.interpreting.reset();
     this.resetBufferedTranscriptTurns();
+    resetCardBreaker();
+    resetCorrectionBreaker();
     this.lastSystemAudioChunkAt = null;
     this.lastThemTranscriptAt = null;
     this.lastAudioPipelineError = null;
@@ -546,6 +550,7 @@ export class AppState {
     const agentMeetingId = this.currentMeetingId;
     if (agentMeetingId) {
       getGate().stop(agentMeetingId);
+      cancelActiveCard?.(agentMeetingId);
       await this.getMeetingAgent().stop(agentMeetingId).catch(error => reportAgentError(error, agentMeetingId));
     }
     // The live indexer drains in the background so stopping is not held up by an embedding request.

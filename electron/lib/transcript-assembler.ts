@@ -9,7 +9,7 @@ import type { AppState } from "../main"
 import { CredentialsManager } from "../services/CredentialsManager"
 import { isTranscriptTranslationConfigured, isSameLanguage } from "../transcript/translationExecutor"
 import { getScenario } from "../services/SettingsManager"
-import { startSpeculativeTranslation, emitTranscriptWithTranslation, noteParagraphRow, resetTranslationState } from "./transcript-translation"
+import { startSpeculativeTranslation, emitTranscriptWithTranslation, noteParagraphRow, sealParagraphGroup, resetTranslationState } from "./transcript-translation"
 import { correctTurn, resolveCorrectionTarget, CORRECTION_MAX_EARLIER_LINES, type CorrectionLine } from "./transcript-correction"
 
 export type TranscriptSpeaker = 'them' | 'user';
@@ -50,7 +50,7 @@ export interface TranscriptAssemblerThresholds {
   speechEndedSentenceFlushMs: number;
   speechEndedFragmentFlushMs: number;
   maxTurnDurationMs: number;
-  /** How long (from lastUpdatedAt) a flushed non-sentence-final turn stays reopenable. */
+  /** How long after a flushed non-sentence-final turn's last speech new speech may start and still reopen it. */
   reopenWindowMs: number;
 }
 
@@ -63,8 +63,8 @@ const TRANSCRIPT_ASSEMBLER_THRESHOLDS: Record<TranscriptAssemblerProfile, Transc
     fragmentFlushDelayMs: 2600,
     speechEndedSentenceFlushMs: 260,
     speechEndedFragmentFlushMs: 1100,
-    maxTurnDurationMs: 0,
-    reopenWindowMs: 6500,
+    maxTurnDurationMs: 25000,
+    reopenWindowMs: 3200,
   },
   low_latency: {
     maxSilenceBeforeNewTurnMs: 2200,
@@ -72,8 +72,8 @@ const TRANSCRIPT_ASSEMBLER_THRESHOLDS: Record<TranscriptAssemblerProfile, Transc
     fragmentFlushDelayMs: 1450,
     speechEndedSentenceFlushMs: 120,
     speechEndedFragmentFlushMs: 500,
-    maxTurnDurationMs: 0,
-    reopenWindowMs: 4000,
+    maxTurnDurationMs: 20000,
+    reopenWindowMs: 2200,
   },
   coherent: {
     maxSilenceBeforeNewTurnMs: 6000,
@@ -82,7 +82,7 @@ const TRANSCRIPT_ASSEMBLER_THRESHOLDS: Record<TranscriptAssemblerProfile, Transc
     speechEndedSentenceFlushMs: 400,
     speechEndedFragmentFlushMs: 1500,
     maxTurnDurationMs: 30000,
-    reopenWindowMs: 9500,
+    reopenWindowMs: 6000,
   },
 };
 
@@ -312,6 +312,7 @@ export function bufferFinalTranscriptChunk(
   const thresholds = getTranscriptAssemblerThresholds(appState);
   const normalizedText = normalizeTranscriptText(appState, text);
   if (!normalizedText) return;
+  const speechStartedAt = pendingInterims.get(appState)?.[speaker]?.startedAt ?? timestamp;
   clearPendingInterimTranscript(appState, speaker);
 
   let buffer = state.transcriptTurnBuffers[speaker] as BufferedTranscriptTurn | null;
@@ -328,7 +329,7 @@ export function bufferFinalTranscriptChunk(
 
   if (!buffer) {
     const lf = state.lastFlushedTranscriptTurns[speaker] as FlushedTranscriptTurn | null;
-    if (lf && shouldReopenFlushedTurn(lf, timestamp, thresholds)) {
+    if (lf && shouldReopenFlushedTurn(lf, speechStartedAt, thresholds)) {
       if (lf.sealTimer) clearTimeout(lf.sealTimer);
       buffer = {
         segmentId: lf.segmentId, startedAt: lf.startedAt, lastUpdatedAt: lf.lastUpdatedAt,
@@ -542,6 +543,7 @@ export async function flushBufferedTranscriptTurn(appState: AppState, speaker: T
     return;
   }
 
+  sealParagraphGroup();
   emitOwnTurn(appState, { text, timestamp, confidence, segmentId: buffer.segmentId, revision: buffer.revision });
 }
 
@@ -597,6 +599,7 @@ function startCorrection(appState: AppState, speaker: TranscriptSpeaker, turn: C
     scenario: getScenario()?.brief,
     complete: (system, user, signal) => appState.processingHelper.getLLMHelper().completeViaConnection(target.connection, target.model, system, user, signal),
     isLatest: () => !isSupersededRevision(appState.transcriptSegmentRevisions, turn.segmentId, turn.revision),
+    targetKey: target.targetKey,
   })
     .then((corrected) => { if (corrected) applyCorrection(appState, speaker, turn, corrected); })
     .catch(() => console.warn('[Main] Transcript correction could not be applied'));

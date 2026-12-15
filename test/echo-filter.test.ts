@@ -32,3 +32,13 @@ t.test('Chinese is compared by characters', async (t) => {
   t.equal(filter.isEcho('我们先从东区开始', 2000), true);
   t.equal(filter.isEcho('这个预算需要再确认一下', 2000), false);
 });
+
+t.test('word multiplicity prevents a one-word turn from dropping repeated words, and shadowing after 6s passes', async (t) => {
+  const filter = new EchoFilter();
+  filter.noteOther('bonjour', 1000);
+  t.equal(filter.isEcho('bonjour bonjour bonjour merci', 2000), false, 'repeated single word is not a 75% match');
+
+  filter.noteOther('We could start with the east region and then move on', 10_000);
+  t.equal(filter.isEcho('We could start with the east region', 12_000), true, 'near-simultaneous echo within 6s is dropped');
+  t.equal(filter.isEcho('We could start with the east region', 17_000), false, 'student shadowing after 6s passes');
+});

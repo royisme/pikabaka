@@ -2,10 +2,13 @@ import t from 'tap';
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { runAssist, runAssistWithFallback } from '../../electron/agent/assist';
+import { mockRequire } from '../../node_modules/@tapjs/mock/dist/esm/mock-require.js';
+import { boundCardLines, resetCardBreaker, runAssist, runAssistWithFallback } from '../../electron/agent/assist';
+import { boundContextSegments } from '../../electron/agent/context';
 import { appendCardOutcome, appendGateDecision, gateLogFile, readGateDecisions } from '../../electron/agent/gateLog';
 import type { GateDecision } from '../../electron/agent/gate';
 import type { AgentModel } from '../../electron/agent/models';
+import { CircuitBreaker } from '../../electron/lib/circuit-breaker';
 
 interface Captured { systemPrompt?: string; content?: string; options?: { maxTokens?: number; reasoning?: string } }
 
@@ -125,4 +128,165 @@ t.test('a host that refuses the minimal-reasoning request gets the card from the
     // A wrong key or a rate limit fails the same way without reasoning: no second request.
     await t.rejects(runAssistWithFallback(fakeModel({ stopReason: 'error', errorMessage: '401 Unauthorized' }), async () => { throw new Error('not asked'); }, input, signal), /401/);
     await t.rejects(runAssistWithFallback(refused, async () => undefined, input, signal), /400/);
+});
+
+t.test('boundCardLines and boundContextSegments cap line count and oversized segments', async t => {
+    const many = Array.from({ length: 10 }, (_, idx) => ({ speaker: 'Them' as const, text: `Line ${idx}` }));
+    const bounded = boundCardLines(many);
+    t.same(bounded.map(l => l.text), ['Line 4', 'Line 5', 'Line 6', 'Line 7', 'Line 8', 'Line 9']);
+
+    const longTail = `${'a'.repeat(700)} newest ending`;
+    const [trimmed] = boundCardLines([{ speaker: 'Them', text: longTail }]);
+    t.equal(trimmed.text.length, 500);
+    t.ok(trimmed.text.startsWith('…'));
+    t.ok(trimmed.text.endsWith('newest ending'));
+
+    const segs = Array.from({ length: 50 }, (_, idx) => ({
+        segmentId: `seg-${idx}`, revision: 1, speaker: 'them', text: `Invented segment ${idx} ${'x'.repeat(300)}`, timestampMs: 1000 + idx,
+    }));
+    const ctx = boundContextSegments(segs, 40, 2000);
+    t.ok(ctx.length > 0 && ctx.length <= 40);
+    t.ok(ctx.join('\n').length <= 2000);
+    t.match(ctx[ctx.length - 1], /Invented segment 49/);
+});
+
+t.test('Card circuit breaker opens after consecutive failures, doubles cooldown, and resets on success or target change', async t => {
+    let clock = 100_000;
+    const breaker = new CircuitBreaker({ failureThreshold: 2, baseCooldownMs: 30_000, maxCooldownMs: 300_000 }, () => clock);
+    const targetA = 'openai\0invented-card-a';
+    const targetB = 'openai\0invented-card-b';
+
+    t.equal(breaker.allow(targetA), true);
+    t.equal(breaker.recordFailure(targetA), 0, 'single failure stays closed');
+    t.equal(breaker.allow(targetA), true);
+
+    t.equal(breaker.recordFailure(targetA), 30_000, 'second failure opens for 30s');
+    t.equal(breaker.allow(targetA), false);
+
+    t.equal(breaker.allow(targetB), true, 'changing model target resets immediately');
+    t.equal(breaker.allow(targetA), true, 'switching back after reset starts clean');
+
+    breaker.recordFailure(targetA);
+    breaker.recordFailure(targetA);
+    t.equal(breaker.allow(targetA), false);
+    clock += 29_999;
+    t.equal(breaker.allow(targetA), false);
+    clock += 1;
+    t.equal(breaker.allow(targetA), true, 'half-open after 30s');
+
+    t.equal(breaker.recordFailure(targetA), 60_000, 'failed probe doubles cooldown');
+    t.equal(breaker.allow(targetA), false);
+
+    clock += 60_000;
+    t.equal(breaker.allow(targetA), true);
+    breaker.recordSuccess(targetA);
+    t.equal(breaker.recordFailure(targetA), 0, 'success cleared consecutive failures');
+});
+
+type CompleteReply = (signal?: AbortSignal) => Promise<{ stopReason?: string; content?: Array<{ type: 'text'; text: string }> }>;
+const file = (name: string) => path.resolve(`electron/${name}.ts`);
+
+function setupDraft(t: { teardown: (fn: () => void) => void }) {
+    const meetingId = 'meeting-1';
+    const outcomes: Array<Record<string, unknown>> = [];
+    const calls: Array<{ signal?: AbortSignal }> = [];
+    const replyQueue: CompleteReply[] = [];
+    const defaultReply: CompleteReply = async () => ({ stopReason: 'stop', content: [{ type: 'text', text: 'Invented card answer.' }] });
+    const agentModel = {
+        ref: { provider: 'invented-provider', modelId: 'invented-card-model' },
+        models: {
+            getModel: () => ({ id: 'invented-card-model' }),
+            completeSimple: async (_catalog: unknown, _context: unknown, options: { signal?: AbortSignal }) => {
+                calls.push({ signal: options.signal });
+                return (replyQueue.shift() ?? defaultReply)(options.signal);
+            },
+        },
+    };
+    const state = { getCurrentMeetingId: () => meetingId };
+    const credentials = {
+        getAiResponseLanguage: () => 'English',
+        getSttLanguageUser: () => 'english-us',
+        getAnswerStyle: () => 'calm and polite',
+    };
+    const mod = mockRequire(file('agent/instance'), {
+        electron: { app: { getPath: () => '/tmp/pika-invented' } },
+        [file('main')]: { AppState: { getInstance: () => state } },
+        [file('services/CredentialsManager')]: { CredentialsManager: { getInstance: () => credentials } },
+        [file('services/SettingsManager')]: {
+            getAnswerSources: () => ({ meetings: false, materials: false }),
+            getScenario: () => undefined, MATERIALS_SEARCH_OFF: '', PAST_MEETING_SEARCH_OFF: '',
+        },
+        [file('db/DatabaseManager')]: { DatabaseManager: { getInstance: () => ({ getRecentSegments: () => [{ speaker: 'them', text: 'Invented question?' }] }) } },
+        [file('rag/VectorStore')]: { VectorStore: class {} },
+        [file('agent/MeetingAgent')]: { MeetingAgent: class {}, reportAgentError: () => {} },
+        [file('agent/models')]: { resolveAgentModel: async () => ({ ok: true, model: agentModel }), createGateClassify: async () => undefined },
+        [file('agent/gateLog')]: { appendCardOutcome: (_dir: string, entry: Record<string, unknown>) => { outcomes.push(entry); }, appendGateDecision: () => {} },
+        [file('lib/screenshot-capture')]: { takeScreenshot: async () => '' },
+        [file('lib/transcript-assembler')]: { getLivePendingSegments: () => [] },
+    }) as unknown as typeof import('../../electron/agent/instance');
+    resetCardBreaker();
+    t.teardown(() => {
+        mod.cancelActiveCard('meeting-1');
+        resetCardBreaker();
+    });
+    return {
+        ...mod, outcomes, calls,
+        queueReply: (reply: CompleteReply) => { replyQueue.push(reply); },
+    };
+}
+
+t.test('draftCard supersedes an in-flight card and keeps only the newest', async t => {
+    const f = setupDraft(t);
+    let releaseFirst!: (reply: { stopReason?: string; content?: Array<{ type: 'text'; text: string }> }) => void;
+    f.queueReply(() => new Promise(resolve => { releaseFirst = resolve; }));
+    const first = f.draftCard(decision('seg-1', 1));
+    await new Promise(resolve => setImmediate(resolve));
+    t.equal(f.calls.length, 1);
+
+    const secondCard = await f.draftCard(decision('seg-2', 2));
+    t.equal(secondCard?.segmentId, 'seg-2');
+    t.equal(secondCard?.text, 'Invented card answer.');
+
+    releaseFirst({ stopReason: 'stop', content: [{ type: 'text', text: 'Invented old card' }] });
+    t.equal(await first, undefined, 'the superseded card is dropped');
+    t.same(f.outcomes.map(entry => [entry.segmentId, entry.outcome]), [['seg-2', 'drafted'], ['seg-1', 'skip:superseded']]);
+});
+
+t.test('cancelActiveCard drops a card in flight for the stopped meeting', async t => {
+    const f = setupDraft(t);
+    let release!: (reply: { stopReason?: string; content?: Array<{ type: 'text'; text: string }> }) => void;
+    f.queueReply(() => new Promise(resolve => { release = resolve; }));
+    const pending = f.draftCard(decision('seg-1', 1));
+    await new Promise(resolve => setImmediate(resolve));
+    t.equal(f.calls.length, 1);
+
+    f.cancelActiveCard('meeting-2');
+    t.equal(await Promise.race([pending, new Promise(resolve => setImmediate(resolve)).then(() => 'pending')]), 'pending', 'another meeting does not cancel it');
+    f.cancelActiveCard('meeting-1');
+    release({ stopReason: 'stop', content: [{ type: 'text', text: 'Invented late card' }] });
+    t.equal(await pending, undefined);
+    t.same(f.outcomes.map(entry => [entry.segmentId, entry.outcome]), [['seg-1', 'skip:stopped']]);
+});
+
+t.test('draftCard timeouts count toward the breaker and skip:cooldown is logged', async t => {
+    const f = setupDraft(t);
+    const originalTimeout = AbortSignal.timeout;
+    t.teardown(() => { AbortSignal.timeout = originalTimeout; });
+    AbortSignal.timeout = () => {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), 5);
+        return controller.signal;
+    };
+    const waitForAbort: CompleteReply = signal => new Promise(resolve => {
+        signal?.addEventListener('abort', () => resolve({ stopReason: 'aborted', content: [] }), { once: true });
+    });
+    f.queueReply(waitForAbort);
+    f.queueReply(waitForAbort);
+
+    t.equal(await f.draftCard(decision('seg-1', 1)), undefined);
+    t.equal(await f.draftCard(decision('seg-2', 2)), undefined);
+    t.equal(f.calls.length, 2);
+    t.equal(await f.draftCard(decision('seg-3', 3)), undefined);
+    t.equal(f.calls.length, 2, 'the open breaker skipped the model');
+    t.same(f.outcomes.map(entry => [entry.segmentId, entry.outcome]), [['seg-1', 'timeout'], ['seg-2', 'timeout'], ['seg-3', 'skip:cooldown']]);
 });
